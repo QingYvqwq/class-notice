@@ -18,10 +18,6 @@ from app.services.classes import accessible_class_ids
 router = APIRouter(tags=["Realtime"])
 
 
-def _ws_url(request_host: str) -> str:
-    return f"ws://{request_host}/ws/v1"
-
-
 @router.post("/api/v1/auth/ws-ticket", response_model=WsTicketOut)
 def teacher_ws_ticket(
     auth: AuthContext = Depends(get_auth_context),
@@ -38,7 +34,7 @@ def teacher_ws_ticket(
     return WsTicketOut(
         ticket=ticket,
         expires_at=datetime.fromtimestamp(value.expires_at, tz=timezone.utc).isoformat(),
-        ws_url=_ws_url("127.0.0.1:8000"),
+        ws_url=settings.ws_public_url,
     )
 
 
@@ -56,7 +52,7 @@ def device_ws_ticket(
     return WsTicketOut(
         ticket=ticket,
         expires_at=datetime.fromtimestamp(value.expires_at, tz=timezone.utc).isoformat(),
-        ws_url=_ws_url("127.0.0.1:8000"),
+        ws_url=settings.ws_public_url,
     )
 
 

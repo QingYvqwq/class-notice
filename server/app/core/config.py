@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     enrollment_rate_limit_attempts: int = Field(default=10, ge=1)
     enrollment_rate_limit_window_seconds: int = Field(default=60, ge=1)
     ws_ticket_ttl_seconds: int = Field(default=30, ge=1)
+    ws_public_url: str = "ws://127.0.0.1:8000/ws/v1"
     session_cookie_name: str = "cn_session"
     csrf_cookie_name: str = "cn_csrf"
 
