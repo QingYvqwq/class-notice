@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin, utcnow
@@ -56,5 +56,75 @@ class NotificationRevision(Base):
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     change_summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class NotificationEvent(Base):
+    __tablename__ = "notification_events"
+    __table_args__ = (
+        Index("ix_notification_events_notification_time", "notification_id", "occurred_at"),
+        Index("ix_notification_events_type_time", "event_type", "received_at"),
+    )
+
+    id: Mapped[int] = mapped_column(PK_TYPE, primary_key=True, autoincrement=True)
+    notification_id: Mapped[int] = mapped_column(
+        ForeignKey("notifications.id"), nullable=False, index=True
+    )
+    class_id: Mapped[int] = mapped_column(ForeignKey("classes.id"), nullable=False, index=True)
+    notification_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("classroom_devices.id"), nullable=True, index=True
+    )
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    idempotency_key: Mapped[str] = mapped_column(
+        String(100), unique=True, nullable=False, index=True
+    )
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class NotificationAcknowledgement(Base):
+    __tablename__ = "notification_acknowledgements"
+    __table_args__ = (
+        UniqueConstraint(
+            "notification_id",
+            "notification_version",
+            name="uq_notification_acknowledgements_notification_version",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(PK_TYPE, primary_key=True, autoincrement=True)
+    notification_id: Mapped[int] = mapped_column(
+        ForeignKey("notifications.id"), nullable=False, index=True
+    )
+    notification_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("notification_events.id"), nullable=False
+    )
+    confirmed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class NotificationForward(Base):
+    __tablename__ = "notification_forwards"
+
+    id: Mapped[int] = mapped_column(PK_TYPE, primary_key=True, autoincrement=True)
+    notification_id: Mapped[int] = mapped_column(
+        ForeignKey("notifications.id"), nullable=False, index=True
+    )
+    notification_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("notification_events.id"), nullable=False
+    )
+    forwarded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

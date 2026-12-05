@@ -197,7 +197,7 @@ class DeviceTeacherGrant(BaseModel):
 
 NotificationCategory = Literal["homework", "teaching", "exam", "temporary", "school", "other"]
 NotificationPriority = Literal["normal", "important", "urgent"]
-NotificationStatus = Literal["draft", "published", "revoked"]
+NotificationStatus = Literal["draft", "published", "delivered", "confirmed", "revoked", "undeliverable"]
 
 
 class NotificationCreateRequest(BaseModel):
@@ -272,3 +272,37 @@ class NotificationPage(BaseModel):
 class NotificationRevisionPage(BaseModel):
     items: list[NotificationRevisionOut]
     page: PageMeta
+
+
+class EventReportRequest(BaseModel):
+    event_type: Literal["delivered", "displayed"]
+    notification_version: int = Field(ge=1)
+    occurred_at: str
+
+
+class NotificationEventOut(BaseModel):
+    id: int
+    notification_id: int
+    notification_version: int
+    event_type: str
+    occurred_at: str
+    received_at: str
+    idempotency_key: str
+
+
+class AcknowledgementOut(BaseModel):
+    notification_id: int
+    notification_version: int
+    teacher_id: int
+    confirmed_at: str
+
+
+class ForwardRequest(BaseModel):
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ForwardOut(BaseModel):
+    notification_id: int
+    notification_version: int
+    teacher_id: int
+    forwarded_at: str

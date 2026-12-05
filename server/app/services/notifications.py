@@ -282,6 +282,8 @@ def update_notification(
         notification.valid_until = valid_until
     notification.current_version += 1
     notification.lock_version += 1
+    if notification.status in ("published", "delivered", "confirmed"):
+        notification.status = "published"
     _new_revision(
         db,
         notification,
