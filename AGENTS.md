@@ -45,7 +45,8 @@
 - 后端：Python + FastAPI + SQLAlchemy 2 + Alembic + Pydantic + MySQL。
 - Windows 客户端：Tauri 2 + Vue 3 + TypeScript。
 - 教室端本地缓存：SQLite。
-- 管理 WebUI：Vue 3 + TypeScript + Vite；组件库方案待架构阶段最终确认。
+- 管理 WebUI：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Tailwind CSS + shadcn-vue（架构阶段已确认）。
+- Android 客户端：Kotlin + Jetpack Compose（后续阶段，不在 V1 实现）。
 - 采用模块化单体，不在 V1 引入微服务。
 - 除非有明确证据，不引入 Redis、Celery、Kubernetes 等额外基础设施。
 

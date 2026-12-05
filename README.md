@@ -19,6 +19,17 @@
 - `prompts/`：分阶段 Claude Code 提示词
 - `scripts/`：工程辅助脚本
 
+## 架构与契约
+
+- `docs/ARCHITECTURE.md`：模块边界、进程结构、数据流与部署约束
+- `docs/ERD.md`：数据模型、ER 图、约束与索引
+- `docs/DECISIONS.md`：架构决策记录（ADR）
+- `docs/IMPLEMENTATION_PLAN.md`：分阶段实施计划
+- `contracts/openapi.yaml`：OpenAPI 3.1 REST 契约（含 A/B/C 分类）
+- `contracts/websocket-events.md`：WebSocket 事件契约（含 Q16/Q17 边界）
+
+当前架构与契约是设计稿，尚未冻结；B/C 类内容不得由开发 Agent 自行当作最终业务规则实现。
+
 ## 重要约定
 - 不允许把密钥、`.env`、证书、生产数据库备份提交到 Git。
 - 不允许直接在生产服务器上开发。

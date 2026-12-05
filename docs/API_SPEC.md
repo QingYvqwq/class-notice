@@ -1,6 +1,8 @@
-# API 契约（占位与设计要求）
+# API 契约（入口与设计要求）
 
-本文件是契约设计入口，不是可供客户端直接编码的最终 API。
+REST 详细契约见 `contracts/openapi.yaml`，WebSocket 事件契约见 `contracts/websocket-events.md`。本文件保留 API 设计规则和分组说明。
+
+OpenAPI 文件使用 `x-decision-status` 标注 A/B/C 类契约；B/C 类不得被客户端当作最终行为实现。
 
 ## 规则
 - 最终以服务端生成并审阅的 OpenAPI 规范为准。
@@ -13,11 +15,13 @@
 - V1 不提供审核操作 API；未来启用审核时再定义，当前不得暴露审核入口。
 - 撤销接口必须按系统/学校/年级/班级范围和通知归属校验，越权请求返回 403。
 - HTTPS/WSS 仅保护传输，不替代身份认证、会话校验和权限校验。
-- 认证/会话实现方式（JWT 或服务端会话）尚未冻结，由架构决策记录确定；客户端不得自行假定。
-- API 变更必须更新契约版本和兼容说明。
+- 认证/会话推荐使用服务端不透明会话（WebUI Cookie + 桌面 Bearer），最终参数待用户确认；见 `docs/DECISIONS.md` ADR-008。`.env.example` 中的 `JWT_ISSUER` 仅为占位，不作为方案依据。
+- API 变更必须更新 `contracts/openapi.yaml`、契约版本和兼容说明。
+- 管理员初始化使用本地 CLI + 受保护管理 API；不得开放公网无保护初始化接口。
+- 通知历史永久保留；撤销不是删除，历史查询只读。
 
 ## 需要定义的 API 组
-1. Auth：登录、登出、刷新会话、修改密码；认证/会话机制待架构决策
+1. Auth：登录、登出、刷新会话、修改密码；推荐服务端不透明会话，最终参数待用户确认
 2. Users：用户查询与管理
 3. Classes：班级信息
 4. Devices：设备配对、绑定、解绑、心跳、设备状态；心跳参数待 Q16
@@ -29,19 +33,28 @@
 10. Health：健康检查
 
 ## WebSocket 事件
-至少设计：
-- notification.created
-- notification.updated
-- notification.revoked
-- notification.delivered
-- notification.displayed
-- notification.acknowledged
-- notification.forwarded
-- device.status_changed
-- system.service_status
 
-每个事件必须定义 event_id、event_type、occurred_at、schema_version、payload。需要定义重连后的补偿同步机制；不能假设 WebSocket 消息必达。
+详细事件结构、鉴权、幂等、补发和持久化语义见 `contracts/websocket-events.md`。
+
+事件目录至少包括：
+
+- `notification.published`
+- `notification.updated`
+- `notification.revoked`
+- `notification.delivered`
+- `notification.displayed`
+- `notification.acknowledged`
+- `notification.forwarded`
+- `device.online`
+- `device.offline`
+- `device.authorization_changed`（Q11 候选）
+- `sync.required`
+- `system.service_status`
+- `system.error`
+- `heartbeat.ping` / `heartbeat.pong`（Q16 候选）
+
+每个事件必须定义 event_id、event_type、occurred_at、schema_version、cursor（持久化事件）、payload。需要定义重连后的补偿同步机制；不能假设 WebSocket 消息必达。
 
 V1 不启用审核，不定义、不发送审核相关事件；未来启用审核时新增并版本化。
 
-notification.updated/revoked 对已送达通知的同步、重新展示、原确认/转告记录保留及通知版本关联语义待 Q17；V1 契约不得自行固定。
+`notification.updated`/`notification.revoked` 对已送达通知的同步、重新展示、原确认/转告记录保留及通知版本关联语义待 Q17；V1 契约不得自行固定。Q16 心跳参数同样不得提前冻结。

@@ -25,7 +25,9 @@
 - 必须运行实际应用检查，不接受只交静态页面。
 
 ## 参考
-- shadcn-vue：组件基础
-- Element Plus：复杂表格与表单交互参考
-- Tauri 2：桌面系统集成
-组件库最终选型由架构阶段确认，并写入决策记录。
+
+- shadcn-vue：已确认的基础组件方案。
+- Element Plus：仅作为复杂表格/表单交互参考，不作为 V1 管理 WebUI 组件库。
+- Tauri 2：桌面系统集成。
+
+组件库最终选型已由架构阶段确认：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Tailwind CSS + shadcn-vue。若后续变更，需在 `docs/DECISIONS.md` 中记录新的决策。
