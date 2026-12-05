@@ -42,7 +42,7 @@ def _parse_datetime(value: str, field: str) -> datetime:
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
 
 
-def _ensure_notification_access(
+def ensure_notification_access(
     db: DbSession, user: User, notification: Notification, *, allow_draft: bool = True
 ) -> None:
     if not can_access_class(db, user, notification.class_id):
@@ -264,7 +264,7 @@ def get_notification(db: DbSession, *, user: User, notification_id: int) -> Noti
     notification = db.get(Notification, notification_id)
     if notification is None:
         raise AppError("NOT_FOUND", "通知不存在", status_code=404)
-    _ensure_notification_access(db, user, notification)
+    ensure_notification_access(db, user, notification)
     return _notification_payload(db, notification)
 
 
@@ -474,7 +474,7 @@ def get_notification_history(
     notification = db.get(Notification, notification_id)
     if notification is None:
         raise AppError("NOT_FOUND", "通知不存在", status_code=404)
-    _ensure_notification_access(db, user, notification)
+    ensure_notification_access(db, user, notification)
     statement = (
         select(NotificationRevision)
         .where(NotificationRevision.notification_id == notification_id)

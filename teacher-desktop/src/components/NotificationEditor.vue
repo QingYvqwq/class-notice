@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { NotificationCreateInput, NotificationUpdateInput } from '@/lib/api'
 import { CATEGORY_LABEL, PRIORITY_LABEL } from '@/lib/notification-logic'
+import {
+  BUILT_IN_TEMPLATES,
+  createCustomTemplate,
+  loadCustomTemplates,
+  saveCustomTemplates,
+  type NotificationTemplate,
+} from '@/lib/templates'
 import type {
   ClassInfo,
   Notification,
@@ -32,6 +39,75 @@ const priority = ref<NotificationPriority>('normal')
 const changeSummary = ref('')
 const localError = ref<string | null>(null)
 
+const customTemplates = ref<NotificationTemplate[]>(loadCustomTemplates())
+const templateSelection = ref('')
+const templateSaveOpen = ref(false)
+const templateName = ref('')
+const templateMessage = ref<string | null>(null)
+const templateError = ref<string | null>(null)
+const templates = computed(() => [...BUILT_IN_TEMPLATES, ...customTemplates.value])
+
+function applyTemplate(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  const template = templates.value.find((item) => item.id === select.value)
+  templateSelection.value = ''
+  if (!template) {
+    return
+  }
+  title.value = template.title
+  body.value = template.body
+  category.value = template.category
+  priority.value = template.priority
+  templateMessage.value = `已应用模板：${template.name}`
+  templateError.value = null
+}
+
+function openTemplateSave(): void {
+  templateError.value = null
+  templateMessage.value = null
+  templateName.value = title.value.trim()
+  templateSaveOpen.value = true
+}
+
+function saveCurrentTemplate(): void {
+  templateError.value = null
+  templateMessage.value = null
+  if (!title.value.trim()) {
+    templateError.value = '请先填写标题，再保存为模板'
+    return
+  }
+  const template = createCustomTemplate({
+    name: templateName.value,
+    title: title.value,
+    body: body.value,
+    category: category.value,
+    priority: priority.value,
+  })
+  if (!template) {
+    templateError.value = '请输入模板名称'
+    return
+  }
+  const next = [...customTemplates.value, template]
+  if (!saveCustomTemplates(next)) {
+    templateError.value = '保存模板失败，本机存储不可用'
+    return
+  }
+  customTemplates.value = next
+  templateSaveOpen.value = false
+  templateName.value = ''
+  templateMessage.value = `已保存模板：${template.name}`
+}
+
+function deleteTemplate(template: NotificationTemplate): void {
+  const next = customTemplates.value.filter((item) => item.id !== template.id)
+  if (!saveCustomTemplates(next)) {
+    templateError.value = '删除模板失败，本机存储不可用'
+    return
+  }
+  customTemplates.value = next
+  templateMessage.value = `已删除模板：${template.name}`
+}
+
 function reset(): void {
   const notification = props.notification
   if (props.mode === 'edit' && notification) {
@@ -53,6 +129,11 @@ function reset(): void {
     changeSummary.value = ''
   }
   localError.value = null
+  templateSelection.value = ''
+  templateSaveOpen.value = false
+  templateName.value = ''
+  templateMessage.value = null
+  templateError.value = null
 }
 
 watch(
@@ -126,6 +207,73 @@ function submit(): void {
       <div v-else class="fixed-class">
         接收班级：{{ classes.find((item) => item.id === notification?.class_id)?.name ?? `班级 #${notification?.class_id}` }}
       </div>
+
+      <section class="template-block">
+        <div class="section-head">
+          <h3>模板</h3>
+          <span class="muted-text">系统预置 + 本机自定义</span>
+        </div>
+        <div class="template-row">
+          <select
+            :value="templateSelection"
+            aria-label="选择通知模板"
+            :disabled="busy"
+            @change="applyTemplate"
+          >
+            <option value="">选择模板…</option>
+            <optgroup label="系统预置">
+              <option v-for="item in BUILT_IN_TEMPLATES" :key="item.id" :value="item.id">
+                {{ item.name }}
+              </option>
+            </optgroup>
+            <optgroup v-if="customTemplates.length > 0" label="我的模板">
+              <option v-for="item in customTemplates" :key="item.id" :value="item.id">
+                {{ item.name }}
+              </option>
+            </optgroup>
+          </select>
+          <button
+            class="secondary-button compact"
+            type="button"
+            :disabled="busy"
+            @click="openTemplateSave"
+          >
+            保存当前内容为模板
+          </button>
+        </div>
+
+        <div v-if="templateSaveOpen" class="template-save">
+          <input
+            v-model="templateName"
+            type="text"
+            maxlength="60"
+            placeholder="模板名称"
+            :disabled="busy"
+          />
+          <button class="primary-button compact" type="button" :disabled="busy" @click="saveCurrentTemplate">
+            保存
+          </button>
+          <button class="secondary-button compact" type="button" @click="templateSaveOpen = false">
+            取消
+          </button>
+        </div>
+
+        <div v-if="customTemplates.length > 0" class="template-chips">
+          <span v-for="item in customTemplates" :key="item.id" class="template-chip">
+            {{ item.name }}
+            <button
+              type="button"
+              :aria-label="`删除模板 ${item.name}`"
+              :disabled="busy"
+              @click="deleteTemplate(item)"
+            >
+              ×
+            </button>
+          </span>
+        </div>
+        <p v-if="templateMessage" class="form-hint">{{ templateMessage }}</p>
+        <p v-if="templateError" class="form-error" role="alert">{{ templateError }}</p>
+      </section>
 
       <label class="field">
         <span>标题</span>

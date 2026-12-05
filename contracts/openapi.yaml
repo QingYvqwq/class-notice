@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.3.8-phase2.7
+  version: 0.4.0-phase4
   description: |
-    V1 阶段 2.7 收口后的 REST 契约。认证、账号、设备、教师授权、通知生命周期、事件、确认/转告、附件、增量同步、WebSocket 广播、设备在线状态和审计查询已落地。
+    V1 阶段 4 的 REST 契约。认证、账号、设备、教师授权、通知生命周期、事件、确认/转告、附件、增量同步、WebSocket 广播、设备在线状态、通知状态读取和审计查询已落地。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
@@ -1122,6 +1122,30 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /notifications/{notification_id}/status:
+    get:
+      tags: [Events]
+      operationId: getNotificationStatus
+      summary: 获取通知状态汇总与时间线
+      description: 有查看权限的教师读取指定通知的状态。按通知版本汇总送达/展示次数、首次确认者和转告；时间线按发生时间升序返回设备事件、确认和转告。草稿仅创建者或系统管理员可读取。
+      security:
+        - bearerAuth: []
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '200':
+          description: 状态汇总与时间线
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationStatusSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /attachments:
     post:
       tags: [Attachments]
@@ -2367,6 +2391,98 @@ components:
           format: date-time
         idempotency_key:
           type: string
+    NotificationVersionStatus:
+      type: object
+      required: [version, revision_created_at, delivered_count, displayed_count, forwarded_count]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        revision_created_at:
+          type: string
+          format: date-time
+        delivered_count:
+          type: integer
+          minimum: 0
+        displayed_count:
+          type: integer
+          minimum: 0
+        first_delivered_at:
+          type: [string, 'null']
+          format: date-time
+        last_delivered_at:
+          type: [string, 'null']
+          format: date-time
+        first_displayed_at:
+          type: [string, 'null']
+          format: date-time
+        last_displayed_at:
+          type: [string, 'null']
+          format: date-time
+        acknowledged_by:
+          type: [integer, 'null']
+          format: int64
+        acknowledged_by_name:
+          type: [string, 'null']
+        acknowledged_at:
+          type: [string, 'null']
+          format: date-time
+        forwarded_count:
+          type: integer
+          minimum: 0
+        first_forwarded_at:
+          type: [string, 'null']
+          format: date-time
+        last_forwarded_at:
+          type: [string, 'null']
+          format: date-time
+        forwarded_by:
+          type: [integer, 'null']
+          format: int64
+        forwarded_by_name:
+          type: [string, 'null']
+    NotificationStatusEvent:
+      type: object
+      required: [kind, notification_version, occurred_at]
+      properties:
+        kind:
+          type: string
+          enum: [delivered, displayed, acknowledged, forwarded]
+        notification_version:
+          type: integer
+          minimum: 1
+        occurred_at:
+          type: string
+          format: date-time
+        actor_id:
+          type: [integer, 'null']
+          format: int64
+        actor_name:
+          type: [string, 'null']
+        device_id:
+          type: [integer, 'null']
+          format: int64
+        device_name:
+          type: [string, 'null']
+    NotificationStatusSummary:
+      type: object
+      required: [notification_id, current_version, versions, timeline]
+      properties:
+        notification_id:
+          type: integer
+          format: int64
+        current_version:
+          type: integer
+          minimum: 1
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationVersionStatus'
+        timeline:
+          type: array
+          description: 按发生时间升序
+          items:
+            $ref: '#/components/schemas/NotificationStatusEvent'
     AttachmentUploadRequest:
       type: object
       required: [notification_id, file]
