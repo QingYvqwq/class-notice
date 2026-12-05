@@ -10,7 +10,13 @@ import {
   STATUS_LABEL,
 } from '@/lib/notification-logic'
 import type { ActivityItem } from '@/composables/useTeacher'
-import type { ClassInfo, Notification } from '@/lib/types'
+import type {
+  ClassInfo,
+  Notification,
+  NotificationStatusEvent,
+  NotificationStatusSummary,
+  NotificationVersionStatus,
+} from '@/lib/types'
 
 const props = defineProps<{
   notification: Notification
@@ -21,6 +27,9 @@ const props = defineProps<{
   canRevoke: boolean
   activity: ActivityItem[]
   uploadProgress: string | null
+  statusSummary: NotificationStatusSummary | null
+  statusLoading: boolean
+  statusError: string | null
 }>()
 
 const emit = defineEmits<{
@@ -71,6 +80,52 @@ const canAcknowledge = computed(
 const canForward = computed(() => props.notification.status === 'confirmed')
 const isRevoked = computed(() => props.notification.status === 'revoked')
 const isDraft = computed(() => props.notification.status === 'draft')
+const statusVersions = computed(() => props.statusSummary?.versions ?? [])
+const statusTimeline = computed(() => [...(props.statusSummary?.timeline ?? [])].reverse())
+
+const STATUS_EVENT_LABEL: Record<NotificationStatusEvent['kind'], string> = {
+  delivered: '设备已送达',
+  displayed: '教室已展示',
+  acknowledged: '教师首次确认',
+  forwarded: '教师转告',
+}
+
+function deliveryText(status: NotificationVersionStatus): string {
+  if (status.delivered_count === 0) {
+    return '尚未送达'
+  }
+  const first = status.first_delivered_at ? formatDateTime(status.first_delivered_at) : ''
+  return `${status.delivered_count} 次${first ? ` · 首次 ${first}` : ''}`
+}
+
+function displayedText(status: NotificationVersionStatus): string {
+  if (status.displayed_count === 0) {
+    return '尚未展示'
+  }
+  const first = status.first_displayed_at ? formatDateTime(status.first_displayed_at) : ''
+  return `${status.displayed_count} 次${first ? ` · 首次 ${first}` : ''}`
+}
+
+function acknowledgeText(status: NotificationVersionStatus): string {
+  if (!status.acknowledged_by_name || !status.acknowledged_at) {
+    return '尚未确认'
+  }
+  return `${status.acknowledged_by_name} · ${formatDateTime(status.acknowledged_at)}`
+}
+
+function forwardText(status: NotificationVersionStatus): string {
+  if (status.forwarded_count === 0) {
+    return '尚未转告'
+  }
+  const name = status.forwarded_by_name ?? `用户 #${status.forwarded_by ?? '?'}`
+  const time = status.last_forwarded_at ? formatDateTime(status.last_forwarded_at) : ''
+  const suffix = status.forwarded_count > 1 ? ` · 共 ${status.forwarded_count} 次` : ''
+  return `${name}${time ? ` · ${time}` : ''}${suffix}`
+}
+
+function timelineActor(event: NotificationStatusEvent): string {
+  return event.actor_name ?? event.device_name ?? '—'
+}
 
 function chooseFiles(): void {
   fileInput.value?.click()
@@ -258,6 +313,58 @@ function submitForward(): void {
       </div>
     </section>
 
+    <section class="detail-section">
+      <div class="section-head">
+        <h3>送达与确认状态</h3>
+        <span class="muted-text">
+          {{ statusLoading ? '正在读取…' : '服务端记录 · 按通知版本' }}
+        </span>
+      </div>
+
+      <p v-if="statusError" class="form-error" role="alert">{{ statusError }}</p>
+      <p v-else-if="statusLoading && !statusSummary" class="muted-text">正在读取状态记录…</p>
+      <template v-else-if="statusSummary">
+        <div v-for="version in statusVersions" :key="version.version" class="status-version">
+          <header class="status-version-head">
+            <strong>版本 {{ version.version }}</strong>
+            <span v-if="version.version === notification.version" class="status-current">
+              当前版本
+            </span>
+            <span class="muted-text">{{ formatDateTime(version.revision_created_at) }} 创建</span>
+          </header>
+          <dl class="status-grid">
+            <div>
+              <dt>送达</dt>
+              <dd>{{ deliveryText(version) }}</dd>
+            </div>
+            <div>
+              <dt>展示</dt>
+              <dd>{{ displayedText(version) }}</dd>
+            </div>
+            <div>
+              <dt>首次确认</dt>
+              <dd>{{ acknowledgeText(version) }}</dd>
+            </div>
+            <div>
+              <dt>转告</dt>
+              <dd>{{ forwardText(version) }}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <h4 class="status-timeline-title">状态时间线</h4>
+        <ol v-if="statusTimeline.length > 0" class="status-timeline">
+          <li v-for="(event, index) in statusTimeline" :key="`${event.kind}-${event.notification_version}-${index}`">
+            <span class="status-event-kind">{{ STATUS_EVENT_LABEL[event.kind] }}</span>
+            <span class="version-chip">版本 {{ event.notification_version }}</span>
+            <span class="status-event-actor">{{ timelineActor(event) }}</span>
+            <span class="status-event-time">{{ formatDateTime(event.occurred_at) }}</span>
+          </li>
+        </ol>
+        <p v-else class="muted-text">该通知尚未产生送达、展示、确认或转告记录。</p>
+      </template>
+    </section>
+
     <section v-if="canRevoke && !isRevoked" class="detail-section danger-section">
       <h3>撤销通知</h3>
       <p class="muted-text">撤销后教室端停止展示，历史与确认记录保留。</p>
@@ -297,7 +404,7 @@ function submitForward(): void {
         </li>
       </ol>
       <p v-else class="muted-text">
-        尚未收到该通知的实时事件。应用重启前的送达、展示、确认和转告状态需要通过服务端状态读取接口获取，当前 API 尚未提供该读取能力。
+        本次运行尚未收到该通知的实时事件；完整状态见上方服务端记录。
       </p>
     </section>
   </section>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import BindDeviceDialog from '@/components/BindDeviceDialog.vue'
 import ChangePasswordScreen from '@/components/ChangePasswordScreen.vue'
+import DeviceGrantDialog from '@/components/DeviceGrantDialog.vue'
 import HistoryDialog from '@/components/HistoryDialog.vue'
 import ImageViewer from '@/components/ImageViewer.vue'
 import LoginScreen from '@/components/LoginScreen.vue'
@@ -37,6 +39,9 @@ const {
   revisions,
   revisionsLoading,
   revisionsError,
+  statusSummary,
+  statusLoading,
+  statusError,
   busy,
   toast,
   now,
@@ -46,6 +51,12 @@ const {
   wsConnected,
   selectedActivity,
   uploadProgress,
+  grantDialogOpen,
+  grantBusy,
+  grantError,
+  bindDialogOpen,
+  bindBusy,
+  bindError,
   viewerOpen,
   viewerImages,
   viewerIndex,
@@ -75,6 +86,12 @@ const {
   uploadFiles,
   loadRevisions,
   loadSessions,
+  openGrantDialog,
+  closeGrantDialog,
+  grantDeviceAccess,
+  openBindDialog,
+  closeBindDialog,
+  bindClassroomDevice,
   revokeSession,
   openViewer,
   closeViewer,
@@ -280,6 +297,12 @@ function setPriority(value: string): void {
       </div>
 
       <div class="bar-user">
+        <button class="secondary-button compact" type="button" @click="openBindDialog">
+          绑定设备
+        </button>
+        <button class="secondary-button compact" type="button" @click="openGrantDialog">
+          教师授权
+        </button>
         <button class="user-button" type="button" @click="openSessions">
           <strong>{{ user?.display_name }}</strong>
           <span>{{ roleText }}</span>
@@ -341,6 +364,9 @@ function setPriority(value: string): void {
             :can-revoke="canRevokeSelected"
             :activity="selectedActivity"
             :upload-progress="uploadProgress"
+            :status-summary="statusSummary"
+            :status-loading="statusLoading"
+            :status-error="statusError"
             @edit="handleEdit"
             @publish="handlePublish"
             @revoke="handleRevoke"
@@ -382,6 +408,23 @@ function setPriority(value: string): void {
       :error="revisionsError"
       @close="historyOpen = false"
       @retry="loadRevisions"
+    />
+
+    <BindDeviceDialog
+      v-if="bindDialogOpen"
+      :classes="classes"
+      :busy="bindBusy"
+      :error="bindError"
+      @close="closeBindDialog"
+      @submit="bindClassroomDevice"
+    />
+
+    <DeviceGrantDialog
+      v-if="grantDialogOpen"
+      :busy="grantBusy"
+      :error="grantError"
+      @close="closeGrantDialog"
+      @submit="grantDeviceAccess"
     />
 
     <SessionsDialog

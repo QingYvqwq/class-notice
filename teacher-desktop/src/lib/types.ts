@@ -146,6 +146,63 @@ export interface WsTicket {
   ws_url: string
 }
 
+export interface DeviceTeacherGrant {
+  id: number
+  device_id: number
+  class_id: number
+  teacher_user_id: number
+  status: 'active' | 'revoked'
+  capabilities: string[]
+  granted_at: string | null
+}
+
+export interface DeviceInfo {
+  id: number
+  public_id: string
+  class_id: number | null
+  status: 'unbound' | 'active' | 'revoked'
+  label: string | null
+  app_version: string | null
+  last_seen_at: string | null
+  created_at: string
+}
+
+export interface NotificationVersionStatus {
+  version: number
+  revision_created_at: string
+  delivered_count: number
+  displayed_count: number
+  first_delivered_at: string | null
+  last_delivered_at: string | null
+  first_displayed_at: string | null
+  last_displayed_at: string | null
+  acknowledged_by: number | null
+  acknowledged_by_name: string | null
+  acknowledged_at: string | null
+  forwarded_count: number
+  first_forwarded_at: string | null
+  last_forwarded_at: string | null
+  forwarded_by: number | null
+  forwarded_by_name: string | null
+}
+
+export interface NotificationStatusEvent {
+  kind: 'delivered' | 'displayed' | 'acknowledged' | 'forwarded'
+  notification_version: number
+  occurred_at: string
+  actor_id: number | null
+  actor_name: string | null
+  device_id: number | null
+  device_name: string | null
+}
+
+export interface NotificationStatusSummary {
+  notification_id: number
+  current_version: number
+  versions: NotificationVersionStatus[]
+  timeline: NotificationStatusEvent[]
+}
+
 export interface Acknowledgement {
   notification_id: number
   notification_version: number
