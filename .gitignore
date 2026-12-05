@@ -73,6 +73,8 @@ backup-*/
 
 # Local test data
 local-test-data/
+/server/var/
+/server/test_attachments/
 test-data/local/
 *.local
 *.local.*

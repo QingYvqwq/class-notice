@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ os.environ["WEB_ADMIN_SESSION_TTL_MINUTES"] = "60"
 os.environ["PAIRING_CODE_TTL_SECONDS"] = "600"
 # Test-only maximum validity; final value is PENDING (P01).
 os.environ["MAX_NOTIFICATION_VALIDITY_HOURS"] = "168"
+os.environ["ATTACHMENT_STORAGE_DIR"] = tempfile.mkdtemp(prefix="class-notice-attachments-")
 
 from fastapi.testclient import TestClient  # noqa: E402
 

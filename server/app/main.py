@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin_classes import router as admin_classes_router
+from app.api.attachments import router as attachments_router
 from app.api.admin_users import router as admin_users_router
 from app.api.auth import router as auth_router
 from app.api.classes import router as classes_router
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(devices_router)
     app.include_router(notifications_router)
     app.include_router(events_router)
+    app.include_router(attachments_router)
     return app
 
 

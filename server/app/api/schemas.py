@@ -306,3 +306,17 @@ class ForwardOut(BaseModel):
     notification_version: int
     teacher_id: int
     forwarded_at: str
+
+
+class AttachmentOut(BaseModel):
+    id: int
+    notification_id: int
+    notification_version: int
+    original_filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    width: int | None = None
+    height: int | None = None
+    status: Literal["ready", "rejected", "missing"]
+    created_at: str

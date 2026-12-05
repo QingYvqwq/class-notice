@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.3.5-phase2.5
+  version: 0.3.6-phase2.6
   description: |
-    V1 阶段 2.5 实现后的 REST 契约。认证、账号、设备、教师授权、通知生命周期、送达/展示事件、首次确认和转告已落地；附件、同步和 WebSocket 仍是设计稿。
+    V1 阶段 2.6 实现后的 REST 契约。认证、账号、设备、教师授权、通知生命周期、事件、首次确认、转告和附件上传/下载已落地；同步和 WebSocket 仍是设计稿。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
@@ -1113,7 +1113,7 @@ paths:
       description: 最多 9 张/通知；单文件 ≤50 MB；单次总量 ≤100 MB；服务端校验实际内容。允许格式待 Q06，本接口不冻结格式白名单。附件随已发布通知历史保留。
       x-decision-status: B-Q06
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
