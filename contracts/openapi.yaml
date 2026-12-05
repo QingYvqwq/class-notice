@@ -1,0 +1,2349 @@
+openapi: 3.1.0
+info:
+  title: 班级信息传递平台 API
+  version: 0.1.0-architecture-draft
+  description: |
+    V1 架构阶段 REST 契约草案。
+
+    本文件不是最终冻结契约。每个 operation 使用 x-decision-status 标记：
+    - A：已有明确业务规则支持，可作为冻结基础。
+    - B：候选设计，需产品/架构确认后才能冻结。
+    - C：依赖 Q16、Q17、Q09、Q11 等未决问题，必须等待决策。
+
+    关键未决边界：
+    - Q01：通知业务有效期字段值未定；2/5 分钟是展示时长，不是默认有效期。
+    - Q07：图片查看器交互未定；API 只负责附件元数据和内容。
+    - Q09：部分权限管理边界未定。
+    - Q11：任课教师设备授权能力/有效期/撤销未定。
+    - Q16：心跳间隔、容错窗口和重连退避未定；60 秒仅为服务端离线判定阈值。
+    - Q17：通知修改/撤销对已送达通知的同步、重新展示、确认/转告保留和版本关联未定。
+
+    认证方案为架构推荐（服务端不透明会话），最终参数待确认；HTTPS 仅保护传输，不替代认证与授权。
+  x-contract-classification:
+    A: 已有明确业务规则支持
+    B: 候选设计，需确认
+    C: 依赖未决问题，必须等待
+  x-related-documents:
+    - docs/ERD.md
+    - docs/DECISIONS.md
+    - contracts/websocket-events.md
+servers:
+  - url: https://api.example.invalid/api/v1
+    description: 占位地址；部署时替换
+x-field-decision-map:
+  B:
+    - Notification.valid_from / valid_until — Q01，业务有效期默认值未定
+    - NotificationCreateRequest.publish_at / valid_from / valid_until — 定时与有效期语义待确认
+    - CreateTeacherRequest.initial_password / must_change_password — 密码策略与交付方式待确认
+    - DeviceTeacherGrantRequest.expires_at — Q11
+    - DeviceEnrollmentSession.expires_at — Q11
+    - AttachmentUploadRequest.revision_id — Q17 候选
+  C:
+    - Notification.revision_id — Q17，通知版本关联未定
+    - NotificationEvent.revision_id — Q17，事件与版本关联未定
+    - Attachment.revision_id — Q17
+    - SyncChange.revision_id / payload — Q17，修改/撤销同步语义未定
+    - HeartbeatRequest.client_time / network_state — Q16，心跳参数未定
+  A:
+    - Notification 基本 id/title/body/category/priority/status
+    - Attachment 9 张 / 50 MB / 100 MB 限制
+    - acknowledgement 首次确认结构
+    - scope_type 全局/学校/年级/班级
+tags:
+  - name: Auth
+    description: 登录、会话与密码
+  - name: Users
+    description: 教师账号与角色授权
+  - name: Classes
+    description: 学校/年级/班级
+  - name: Devices
+    description: 教室设备配对、凭证、状态与心跳
+  - name: Notifications
+    description: 通知创建、发布、修改、撤销与查询
+  - name: Events
+    description: 送达、展示、确认与转告
+  - name: Attachments
+    description: 通知图片附件
+  - name: Sync
+    description: 增量同步、全量修复与游标
+  - name: Admin
+    description: 审计、系统状态与运维
+  - name: Health
+    description: 健康检查
+security:
+  - bearerAuth: []
+  - webSessionCookie: []
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: healthLive
+      summary: 存活检查
+      security: []
+      x-decision-status: A
+      responses:
+        '200':
+          description: 进程存活
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: healthReady
+      summary: 就绪检查
+      security: []
+      x-decision-status: A
+      responses:
+        '200':
+          description: 依赖可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+        '503':
+          description: 依赖不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: 教师/管理员登录
+      security: []
+      x-decision-status: B-Q13
+      description: 推荐使用服务端不透明会话；WebUI 返回安全 Cookie，桌面端可在响应中取得 Bearer token。最终返回形态待确认。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: 注销当前会话
+      x-decision-status: B-Q13
+      responses:
+        '204':
+          description: 已注销
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: 当前用户及有效角色/范围
+      x-decision-status: B-Q09
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      operationId: listSessions
+      summary: 当前账号的登录会话
+      x-decision-status: B-Q13
+      responses:
+        '200':
+          description: 会话列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/sessions/{session_id}:
+    delete:
+      tags: [Auth]
+      operationId: revokeSession
+      summary: 注销指定会话
+      x-decision-status: B-Q13
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '204':
+          description: 已注销
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auth/password:
+    patch:
+      tags: [Auth]
+      operationId: changePassword
+      summary: 修改自己的密码
+      x-decision-status: B-Q13
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '204':
+          description: 已修改；其他会话是否失效待确认
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /auth/ws-ticket:
+    post:
+      tags: [Auth]
+      operationId: issueWsTicket
+      summary: 获取一次性 WebSocket 连接票据
+      x-decision-status: B-Q13
+      description: 推荐通过 HTTPS 获取短时一次性票据，客户端在 WS 首条消息中提交；不得把长期 token 放在 URL。
+      responses:
+        '200':
+          description: 票据
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WsTicket'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/users:
+    get:
+      tags: [Users, Admin]
+      operationId: listTeachers
+      summary: 查询教师账号
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/UserStatus'
+        - name: q
+          in: query
+          description: 用户名/显示名搜索
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: 教师账号分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Users, Admin]
+      operationId: createTeacher
+      summary: 创建教师账号
+      description: 受保护管理 API；具体可调用角色受 Q09 约束。初始密码/临时密码交付方式待确认，操作必须审计。
+      x-decision-status: B-Q09
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTeacherRequest'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Teacher'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/users/{user_id}:
+    get:
+      tags: [Users, Admin]
+      operationId: getTeacher
+      summary: 查询教师账号详情
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: 教师账号
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Teacher'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Users, Admin]
+      operationId: updateTeacher
+      summary: 修改教师账号基础信息或状态
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTeacherRequest'
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Teacher'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/users/{user_id}/roles:
+    put:
+      tags: [Users, Admin]
+      operationId: replaceTeacherRoles
+      summary: 替换教师角色及范围
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentList'
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Teacher'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/users/{user_id}/password-reset:
+    post:
+      tags: [Users, Admin]
+      operationId: resetTeacherPassword
+      summary: 管理员重置教师密码
+      description: B 类。临时密码只显示一次，不写日志；是否需要二次确认和交付方式待安全确认。
+      x-decision-status: B-Q13
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+      responses:
+        '200':
+          description: 已重置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /classes:
+    get:
+      tags: [Classes]
+      operationId: listClasses
+      summary: 查询授权范围内的班级
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: school_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: grade_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 班级分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /classes/{class_id}:
+    get:
+      tags: [Classes]
+      operationId: getClass
+      summary: 查询班级详情
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: 班级
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Class'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /devices:
+    get:
+      tags: [Devices]
+      operationId: listDevices
+      summary: 查询授权范围内的教室设备
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: class_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/DeviceStatus'
+      responses:
+        '200':
+          description: 设备分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /devices/{device_id}:
+    get:
+      tags: [Devices]
+      operationId: getDevice
+      summary: 查询设备状态
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: 设备
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /device-enrollments:
+    post:
+      tags: [Devices]
+      operationId: createDeviceEnrollment
+      summary: 未绑定设备创建一次性配对会话
+      description: 公开但必须限流和防枚举；二维码只包含一次性配对信息，不包含长期设备密钥。配对码有效期待 Q11/安全评估。
+      security: []
+      x-decision-status: B-Q11
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceEnrollmentRequest'
+      responses:
+        '201':
+          description: 配对会话
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceEnrollmentSession'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /device-enrollments/{enrollment_id}:
+    get:
+      tags: [Devices]
+      operationId: getDeviceEnrollment
+      summary: 设备查询配对会话状态
+      description: 设备使用创建会话时持有的 enrollment secret 查询；配对完成后可一次性取得设备凭证。具体交付方式待确认。
+      security: []
+      x-decision-status: B-Q11
+      parameters:
+        - $ref: '#/components/parameters/EnrollmentId'
+        - $ref: '#/components/parameters/EnrollmentSecret'
+      responses:
+        '200':
+          description: 配对状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceEnrollmentStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: 配对会话已过期
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /device-enrollments/{enrollment_id}/bind:
+    post:
+      tags: [Devices]
+      operationId: bindDevice
+      summary: 班主任首次绑定设备
+      description: Q11 仍待确认班主任更换、任课教师授权边界和配对码细节；本端点暂不冻结授权语义。
+      x-decision-status: B-Q11
+      parameters:
+        - $ref: '#/components/parameters/EnrollmentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceBindRequest'
+      responses:
+        '200':
+          description: 绑定完成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /device-enrollments/{enrollment_id}/grant-teacher:
+    post:
+      tags: [Devices]
+      operationId: grantTeacherDeviceAccess
+      summary: 任课教师扫码授权（候选）
+      description: Q11 未确认授权能力、有效期、撤销机制和班主任更换处理；仅作为候选契约，不得据此冻结客户端行为。
+      x-decision-status: B-Q11
+      parameters:
+        - $ref: '#/components/parameters/EnrollmentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceTeacherGrantRequest'
+      responses:
+        '201':
+          description: 授权记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceTeacherGrant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /devices/{device_id}/revoke:
+    post:
+      tags: [Devices]
+      operationId: revokeDevice
+      summary: 注销设备并撤销凭证
+      description: 可操作角色和审计要求受 Q09/Q10 约束；注销后必须重新配对。
+      x-decision-status: B-Q10
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: 已注销
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /devices/{device_id}/re-pair:
+    post:
+      tags: [Devices]
+      operationId: rePairDevice
+      summary: 设备重新配对（候选）
+      description: 旧凭证撤销、历史通知迁移和操作权限待 Q10/Q11；本端点不冻结具体行为。
+      x-decision-status: C-Q10
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '201':
+          description: 新配对会话
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceEnrollmentSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /device/heartbeat:
+    post:
+      tags: [Devices]
+      operationId: deviceHeartbeat
+      summary: 设备心跳
+      description: Q16 未确定心跳间隔、容错窗口、丢失次数和重连退避；本端点不固定这些参数。60 秒是服务端离线判定阈值，不是心跳间隔。
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: B-Q16
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeartbeatRequest'
+      responses:
+        '204':
+          description: 已记录
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: 查询通知列表/历史
+      description: 通知历史永久保留；撤销仅改变状态，不物理删除。
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: class_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/NotificationStatus'
+        - name: priority
+          in: query
+          schema:
+            $ref: '#/components/schemas/NotificationPriority'
+        - name: include_revoked
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: 通知分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Notifications]
+      operationId: createNotification
+      summary: 创建通知草稿
+      description: 需要发布权限；V1 不启用审核，有发布权限者可直接发布。有效期字段（valid_from/valid_until）为 B/Q01 候选。
+      x-decision-status: B-Q01
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationCreateRequest'
+      responses:
+        '201':
+          description: 已创建草稿
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /notifications/{notification_id}:
+    get:
+      tags: [Notifications]
+      operationId: getNotification
+      summary: 查询通知详情
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '200':
+          description: 通知
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Notifications]
+      operationId: updateNotification
+      summary: 修改通知（候选）
+      description: 发布后修改必须保留 revision；但修改已送达/已展示/已确认/已转告通知的同步、重新展示、确认/转告保留和版本关联待 Q17，不得按本接口冻结最终行为。
+      x-decision-status: C-Q17
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationUpdateRequest'
+      responses:
+        '200':
+          description: 已修改并生成修改记录（具体同步语义待 Q17）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /notifications/{notification_id}/publish:
+    post:
+      tags: [Notifications]
+      operationId: publishNotification
+      summary: 发布通知
+      description: V1 有发布权限教师可直接发布普通/重要/紧急通知，不经过审核。定时发布时间字段已确认；具体时区语义在实现时统一 UTC。
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishRequest'
+      responses:
+        '200':
+          description: 已发布
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /notifications/{notification_id}/revoke:
+    post:
+      tags: [Notifications]
+      operationId: revokeNotification
+      summary: 撤销通知
+      description: 服务端必须按系统/学校/年级/班级范围和通知归属校验。通知历史永久保留；撤销后教室端当前展示变化和离线补偿待 Q17；权限本身已确认。
+      x-decision-status: C-Q17
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevokeRequest'
+      responses:
+        '200':
+          description: 已撤销（展示同步语义待 Q17）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /notifications/{notification_id}/history:
+    get:
+      tags: [Notifications]
+      operationId: getNotificationHistory
+      summary: 查询通知修改历史
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 修改历史分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationRevisionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /notifications/{notification_id}/acknowledge:
+    post:
+      tags: [Events]
+      operationId: acknowledgeNotification
+      summary: 教师确认通知
+      description: 服务端只记录首次确认者和首次确认时间；并发下只有一次成功。确认不代表学生已阅读。
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 确认成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Acknowledgement'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 已被其他教师首次确认
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /notifications/{notification_id}/forward:
+    post:
+      tags: [Events]
+      operationId: forwardNotification
+      summary: 首次确认者转告通知
+      description: 只有首次确认者可以转告；是否允许多次转告未在 PRD 明确，服务端以幂等键防重复提交。
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForwardRequest'
+      responses:
+        '200':
+          description: 转告记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Forward'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /notifications/{notification_id}/events:
+    post:
+      tags: [Events]
+      operationId: reportDeviceEvent
+      summary: 设备上报送达/展示事件
+      description: 仅设备身份可上报；离线客户端不得伪造事件。事件与通知版本的关联待 Q17，不冻结 revision 语义。
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: C-Q17
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventReportRequest'
+      responses:
+        '202':
+          description: 已接收
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEvent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /attachments:
+    post:
+      tags: [Attachments]
+      operationId: uploadAttachment
+      summary: 上传图片附件
+      description: 最多 9 张/通知；单文件 ≤50 MB；单次总量 ≤100 MB；服务端校验实际内容。允许格式待 Q06，本接口不冻结格式白名单。附件随已发布通知历史保留。
+      x-decision-status: B-Q06
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AttachmentUploadRequest'
+      responses:
+        '201':
+          description: 已上传并校验
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attachment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: 文件或总量超过限制
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /attachments/{attachment_id}:
+    get:
+      tags: [Attachments]
+      operationId: getAttachmentMetadata
+      summary: 查询附件元数据
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/AttachmentId'
+      responses:
+        '200':
+          description: 附件元数据
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attachment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /attachments/{attachment_id}/content:
+    get:
+      tags: [Attachments]
+      operationId: downloadAttachment
+      summary: 下载附件内容
+      description: 必须校验授权；图片在客户端应用内查看器打开，具体交互待 Q07。
+      x-decision-status: B-Q07
+      parameters:
+        - $ref: '#/components/parameters/AttachmentId'
+      responses:
+        '200':
+          description: 文件内容
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /sync/active:
+    get:
+      tags: [Sync]
+      operationId: syncActiveNotifications
+      summary: 获取当前有效通知
+      description: 设备身份调用；只返回所属班级数据。服务端是权威来源。
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 当前有效通知
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /sync/history:
+    get:
+      tags: [Sync]
+      operationId: syncNotificationHistory
+      summary: 获取历史通知
+      description: 设备身份调用；通知历史永久保留；Q17 仍未决定修改/撤销后当前展示和同步语义。
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: B-Q17
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 历史通知
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /sync/changes:
+    get:
+      tags: [Sync]
+      operationId: syncChanges
+      summary: 获取增量变更
+      description: 使用服务端单调游标；WebSocket 丢消息后以此补偿。修改/撤销事件和版本关联待 Q17，本端点的变更 payload 语义不得提前冻结。
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: C-Q17
+      parameters:
+        - $ref: '#/components/parameters/SinceCursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 增量变更
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncChangesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: 游标失效，需要全量重建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /sync/ack:
+    post:
+      tags: [Sync]
+      operationId: acknowledgeSyncCursor
+      summary: 确认已应用到本地游标
+      description: 服务端记录设备同步游标，仅用于诊断/恢复；客户端仍须在下次同步携带游标。
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: A
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncAckRequest'
+      responses:
+        '204':
+          description: 已记录
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /sync/state:
+    get:
+      tags: [Sync]
+      operationId: getSyncState
+      summary: 获取设备同步状态
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: A
+      responses:
+        '200':
+          description: 同步状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/audit-logs:
+    get:
+      tags: [Admin]
+      operationId: listAuditLogs
+      summary: 查询审计日志
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: actor_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 审计日志分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/system/status:
+    get:
+      tags: [Admin]
+      operationId: getSystemStatus
+      summary: 系统状态
+      x-decision-status: A
+      responses:
+        '200':
+          description: 系统状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/backups/status:
+    get:
+      tags: [Admin]
+      operationId: getBackupStatus
+      summary: 备份状态
+      x-decision-status: B-Q08
+      responses:
+        '200':
+          description: 备份状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-session-token
+      description: 教师/管理员服务端不透明会话 token；推荐方案，最终确认前标记 B。
+    webSessionCookie:
+      type: apiKey
+      in: cookie
+      name: cn_session
+      description: WebUI 安全 Cookie 会话；CSRF 策略待认证方案确认。
+    deviceBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-device-token
+      description: 教室设备独立凭证；只保存摘要，设备端安全存储。
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      description: 不透明分页游标
+      schema:
+        type: string
+    SinceCursor:
+      name: since_cursor
+      in: query
+      description: 上次成功应用的同步游标；服务端使用单调变更序号
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    ClassId:
+      name: class_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        type: string
+        description: 设备 public_id（UUID）
+    NotificationId:
+      name: notification_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    AttachmentId:
+      name: attachment_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    EnrollmentId:
+      name: enrollment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EnrollmentSecret:
+      name: X-Enrollment-Secret
+      in: header
+      required: true
+      description: 设备创建配对会话时保存的一次性秘密；不得进入 URL/日志
+      schema:
+        type: string
+        minLength: 32
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 客户端生成；服务端对同一操作去重
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 100
+  responses:
+    BadRequest:
+      description: 请求不合法
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: 未认证或会话失效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: 已认证但无权限
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: 资源不存在或无权查看
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: 资源状态冲突或重复操作
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: 参数校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'
+    RateLimited:
+      description: 请求过于频繁
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: 服务端内部错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          example: FORBIDDEN
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        request_id:
+          type: string
+    ValidationErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+        - type: object
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+    HealthStatus:
+      type: object
+      required: [status, checks, time]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, error]
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [ok, degraded, error]
+        version:
+          type: string
+        time:
+          type: string
+          format: date-time
+    PaginationMeta:
+      type: object
+      required: [has_more]
+      properties:
+        next_cursor:
+          type: [string, 'null']
+        has_more:
+          type: boolean
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          maxLength: 100
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 512
+    LoginResponse:
+      type: object
+      required: [user, session]
+      properties:
+        user:
+          $ref: '#/components/schemas/CurrentUser'
+        session:
+          $ref: '#/components/schemas/SessionInfo'
+        access_token:
+          type: [string, 'null']
+          description: B/Q13：桌面端 Bearer token；WebUI 可仅使用 HttpOnly Cookie，最终形态待确认
+    SessionInfo:
+      type: object
+      required: [id, created_at, expires_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        ip:
+          type: [string, 'null']
+        user_agent:
+          type: [string, 'null']
+        device_label:
+          type: [string, 'null']
+        current:
+          type: boolean
+    SessionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionInfo'
+    ScopeType:
+      type: string
+      enum: [global, school, grade, class]
+    Scope:
+      type: object
+      required: [scope_type]
+      properties:
+        scope_type:
+          $ref: '#/components/schemas/ScopeType'
+        school_id:
+          type: [integer, 'null']
+          format: int64
+        grade_id:
+          type: [integer, 'null']
+          format: int64
+        class_id:
+          type: [integer, 'null']
+          format: int64
+    RoleCode:
+      type: string
+      enum: [system_admin, school_admin, grade_admin, homeroom_teacher, subject_teacher]
+    RoleAssignment:
+      type: object
+      required: [role_code, scopes]
+      properties:
+        role_code:
+          $ref: '#/components/schemas/RoleCode'
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+    RoleAssignmentList:
+      type: object
+      required: [assignments]
+      properties:
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignment'
+    CurrentUser:
+      type: object
+      required: [id, username, display_name, status, roles]
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        display_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignment'
+        must_change_password:
+          type: boolean
+    UserStatus:
+      type: string
+      enum: [active, disabled]
+    WsTicket:
+      type: object
+      required: [ticket, expires_at, ws_url]
+      properties:
+        ticket:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        ws_url:
+          type: string
+          format: uri
+          example: wss://api.example.invalid/ws/v1
+    PasswordChangeRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+        new_password:
+          type: string
+          format: password
+          maxLength: 512
+          description: 密码策略（最小长度、复杂度、历史密码）待安全规范确认；不得把 16 位密码当作唯一安全保障
+    PasswordResetRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+        require_change:
+          type: boolean
+          default: true
+    PasswordResetResponse:
+      type: object
+      required: [user_id, must_change_password]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        temporary_password:
+          type: [string, 'null']
+          description: B/Q13：仅显示一次，服务端不得记录到日志；交付方式待确认
+        must_change_password:
+          type: boolean
+    CreateTeacherRequest:
+      type: object
+      required: [username, display_name]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 100
+          pattern: '^[A-Za-z0-9_.-]+$'
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        initial_password:
+          type: [string, 'null']
+          format: password
+          description: B/Q13：可由管理员提供或由服务端生成临时密码
+        role_assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignment'
+        must_change_password:
+          type: boolean
+          default: true
+    UpdateTeacherRequest:
+      type: object
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        must_change_password:
+          type: boolean
+    Teacher:
+      type: object
+      required: [id, username, display_name, status, roles, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        display_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignment'
+        must_change_password:
+          type: boolean
+        last_login_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TeacherPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Teacher'
+        page:
+          $ref: '#/components/schemas/PaginationMeta'
+    Class:
+      type: object
+      required: [id, school_id, grade_id, name, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        school_id:
+          type: integer
+          format: int64
+        grade_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, disabled]
+    ClassPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Class'
+        page:
+          $ref: '#/components/schemas/PaginationMeta'
+    DeviceStatus:
+      type: string
+      enum: [unbound, active, revoked]
+    Device:
+      type: object
+      required: [id, public_id, status, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        public_id:
+          type: string
+          format: uuid
+        class_id:
+          type: [integer, 'null']
+          format: int64
+        status:
+          $ref: '#/components/schemas/DeviceStatus'
+        label:
+          type: [string, 'null']
+        app_version:
+          type: [string, 'null']
+        bound_at:
+          type: [string, 'null']
+          format: date-time
+        last_seen_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    DevicePage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+        page:
+          $ref: '#/components/schemas/PaginationMeta'
+    DeviceEnrollmentRequest:
+      type: object
+      required: [installation_id]
+      properties:
+        installation_id:
+          type: string
+          format: uuid
+          description: 设备本地生成的安装标识；不等于长期凭证
+        app_version:
+          type: string
+          maxLength: 50
+        hardware_info:
+          type: object
+          additionalProperties: true
+          description: 非敏感硬件摘要；不得包含密钥
+    DeviceEnrollmentSession:
+      type: object
+      required: [enrollment_id, qr_payload, expires_at, status]
+      properties:
+        enrollment_id:
+          type: string
+          format: uuid
+        qr_payload:
+          type: string
+          description: 一次性二维码内容；不得包含长期设备密钥
+        expires_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [pending, bound, expired, revoked]
+        enrollment_secret:
+          type: string
+          description: 仅在创建响应中返回一次；设备安全保存，用于轮询配对状态
+    DeviceEnrollmentStatus:
+      type: object
+      required: [enrollment_id, status]
+      properties:
+        enrollment_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, bound, expired, revoked]
+        device:
+          oneOf:
+            - $ref: '#/components/schemas/Device'
+            - type: 'null'
+        device_token:
+          type: [string, 'null']
+          description: 配对完成后一次性返回；仅在 TLS 下传输，不得记录日志
+    DeviceBindRequest:
+      type: object
+      required: [pairing_code, class_id]
+      properties:
+        pairing_code:
+          type: string
+          minLength: 16
+        class_id:
+          type: integer
+          format: int64
+    DeviceTeacherGrantRequest:
+      type: object
+      required: [teacher_user_id]
+      properties:
+        teacher_user_id:
+          type: integer
+          format: int64
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: B/Q11：授权有效期未定
+    DeviceTeacherGrant:
+      type: object
+      required: [id, device_id, class_id, teacher_user_id, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        device_id:
+          type: integer
+          format: int64
+        class_id:
+          type: integer
+          format: int64
+        teacher_user_id:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [active, revoked, expired]
+        granted_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        capabilities:
+          type: [array, 'null']
+          items:
+            type: string
+          description: B/Q11：未冻结
+    HeartbeatRequest:
+      type: object
+      properties:
+        client_time:
+          type: string
+          format: date-time
+        app_version:
+          type: string
+          maxLength: 50
+        network_state:
+          type: string
+          enum: [online, degraded]
+    NotificationCategory:
+      type: string
+      enum: [homework, teaching, exam, temporary, school, other]
+    NotificationPriority:
+      type: string
+      enum: [normal, important, urgent]
+    NotificationStatus:
+      type: string
+      enum: [draft, pending_review, published, delivered, confirmed, revoked, undeliverable]
+      description: pending_review 仅预留；V1 不得产生待审核通知。
+    NotificationCreateRequest:
+      type: object
+      required: [class_id, title, body, category, priority]
+      properties:
+        class_id:
+          type: integer
+          format: int64
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+        category:
+          $ref: '#/components/schemas/NotificationCategory'
+        priority:
+          $ref: '#/components/schemas/NotificationPriority'
+        publish_at:
+          type: [string, 'null']
+          format: date-time
+          description: 定时发布时间；UTC
+        valid_from:
+          type: [string, 'null']
+          format: date-time
+          description: B/Q01：业务有效期起点，默认值未定
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+          description: B/Q01：业务有效期终点，默认值未定
+        attachment_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 9
+    NotificationUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+        category:
+          $ref: '#/components/schemas/NotificationCategory'
+        priority:
+          $ref: '#/components/schemas/NotificationPriority'
+        valid_from:
+          type: [string, 'null']
+          format: date-time
+          description: B/Q01
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+          description: B/Q01
+        change_summary:
+          type: string
+          maxLength: 500
+      description: C/Q17：修改对已送达通知的影响未定；本 schema 仅候选。
+    Notification:
+      type: object
+      required: [id, class_id, title, body, category, priority, status, created_by, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        class_id:
+          type: integer
+          format: int64
+        school_id:
+          type: integer
+          format: int64
+        grade_id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        body:
+          type: string
+        category:
+          $ref: '#/components/schemas/NotificationCategory'
+        priority:
+          $ref: '#/components/schemas/NotificationPriority'
+        status:
+          $ref: '#/components/schemas/NotificationStatus'
+        display_duration_seconds:
+          type: [integer, 'null']
+          description: A：普通 120、重要 300、紧急 300；紧急结束条件仍待 Q02
+        published_at:
+          type: [string, 'null']
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+        valid_from:
+          type: [string, 'null']
+          format: date-time
+          description: B/Q01
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+          description: B/Q01
+        created_by:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        row_version:
+          type: integer
+          description: 技术乐观锁，不等同 Q17 业务版本
+        revision_id:
+          type: [integer, 'null']
+          description: C/Q17：当前版本关联是候选字段，未冻结
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attachment'
+    NotificationPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        page:
+          $ref: '#/components/schemas/PaginationMeta'
+    NotificationRevision:
+      type: object
+      required: [id, notification_id, revision_no, title, body, category, priority, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        notification_id:
+          type: integer
+          format: int64
+        revision_no:
+          type: integer
+        title:
+          type: string
+        body:
+          type: string
+        category:
+          $ref: '#/components/schemas/NotificationCategory'
+        priority:
+          $ref: '#/components/schemas/NotificationPriority'
+        created_by:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        change_summary:
+          type: [string, 'null']
+    NotificationRevisionPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationRevision'
+        page:
+          $ref: '#/components/schemas/PaginationMeta'
+    PublishRequest:
+      type: object
+      properties:
+        publish_at:
+          type: [string, 'null']
+          format: date-time
+          description: 不提供则立即发布；UTC
+    RevokeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    Acknowledgement:
+      type: object
+      required: [notification_id, teacher_id, confirmed_at]
+      properties:
+        notification_id:
+          type: integer
+          format: int64
+        teacher_id:
+          type: integer
+          format: int64
+        confirmed_at:
+          type: string
+          format: date-time
+    ForwardRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 500
+    Forward:
+      type: object
+      required: [notification_id, teacher_id, forwarded_at]
+      properties:
+        notification_id:
+          type: integer
+          format: int64
+        teacher_id:
+          type: integer
+          format: int64
+        forwarded_at:
+          type: string
+          format: date-time
+    EventType:
+      type: string
+      enum: [delivered, displayed, acknowledged, forwarded]
+    EventReportRequest:
+      type: object
+      required: [event_type, occurred_at]
+      properties:
+        event_type:
+          type: string
+          enum: [delivered, displayed]
+        occurred_at:
+          type: string
+          format: date-time
+        revision_id:
+          type: [integer, 'null']
+          description: C/Q17：事件与版本关联未定
+    NotificationEvent:
+      type: object
+      required: [id, notification_id, event_type, occurred_at, received_at, idempotency_key]
+      properties:
+        id:
+          type: integer
+          format: int64
+        notification_id:
+          type: integer
+          format: int64
+        event_type:
+          $ref: '#/components/schemas/EventType'
+        actor_type:
+          type: string
+          enum: [teacher, device, system]
+        actor_id:
+          type: [integer, 'null']
+          format: int64
+        device_id:
+          type: [integer, 'null']
+          format: int64
+        occurred_at:
+          type: string
+          format: date-time
+        received_at:
+          type: string
+          format: date-time
+        idempotency_key:
+          type: string
+        revision_id:
+          type: [integer, 'null']
+          description: C/Q17
+    AttachmentUploadRequest:
+      type: object
+      required: [notification_id, file]
+      properties:
+        notification_id:
+          type: integer
+          format: int64
+        revision_id:
+          type: [integer, 'null']
+          description: C/Q17
+        file:
+          type: string
+          format: binary
+          description: 单文件 ≤50 MB；总量 ≤100 MB；服务端验证实际内容
+    Attachment:
+      type: object
+      required: [id, notification_id, original_filename, content_type, size_bytes, sha256, status, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        notification_id:
+          type: integer
+          format: int64
+        revision_id:
+          type: [integer, 'null']
+          description: C/Q17
+        original_filename:
+          type: string
+        content_type:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+          maximum: 52428800
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        width:
+          type: [integer, 'null']
+        height:
+          type: [integer, 'null']
+        status:
+          type: string
+          enum: [pending, ready, rejected, missing]
+        created_at:
+          type: string
+          format: date-time
+    SyncChange:
+      type: object
+      required: [cursor, entity_type, entity_id, operation, occurred_at]
+      properties:
+        cursor:
+          type: integer
+          format: int64
+        entity_type:
+          type: string
+        entity_id:
+          type: integer
+          format: int64
+        operation:
+          type: string
+          enum: [upsert, revoke, event]
+        occurred_at:
+          type: string
+          format: date-time
+        revision_id:
+          type: [integer, 'null']
+          description: C/Q17：版本关联未定
+        payload:
+          type: object
+          additionalProperties: true
+          description: C/Q17：修改/撤销同步 payload 语义未冻结
+    SyncChangesResponse:
+      type: object
+      required: [changes, next_cursor, has_more]
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncChange'
+        next_cursor:
+          type: integer
+          format: int64
+        has_more:
+          type: boolean
+    SyncAckRequest:
+      type: object
+      required: [cursor]
+      properties:
+        cursor:
+          type: integer
+          format: int64
+          minimum: 0
+    SyncState:
+      type: object
+      required: [class_id, cursor, server_time]
+      properties:
+        class_id:
+          type: integer
+          format: int64
+        cursor:
+          type: integer
+          format: int64
+        last_sync_at:
+          type: [string, 'null']
+          format: date-time
+        server_time:
+          type: string
+          format: date-time
+        device_online:
+          type: boolean
+          description: 服务端当前判断；具体离线阈值/容错待 Q16
+    AuditLog:
+      type: object
+      required: [id, actor_type, action, target_type, result, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        actor_type:
+          type: string
+          enum: [user, device, system]
+        actor_id:
+          type: [integer, 'null']
+          format: int64
+        actor_role_codes:
+          type: array
+          items:
+            type: string
+        action:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: [integer, 'null']
+          format: int64
+        scope_type:
+          type: [string, 'null']
+        scope_id:
+          type: [integer, 'null']
+          format: int64
+        result:
+          type: string
+          enum: [success, denied, failed]
+        ip:
+          type: [string, 'null']
+        user_agent:
+          type: [string, 'null']
+        request_id:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+    AuditLogPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+        page:
+          $ref: '#/components/schemas/PaginationMeta'
+    SystemStatus:
+      type: object
+      required: [status, time, version]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, error]
+        time:
+          type: string
+          format: date-time
+        version:
+          type: string
+        database:
+          type: string
+          enum: [ok, degraded, error]
+        disk:
+          type: object
+          additionalProperties: true
+        websocket_connections:
+          type: integer
+        warning:
+          type: [string, 'null']
+    BackupStatus:
+      type: object
+      required: [status, last_run_at]
+      properties:
+        status:
+          type: string
+          enum: [ok, warning, error, unknown]
+        last_run_at:
+          type: [string, 'null']
+          format: date-time
+        last_success_at:
+          type: [string, 'null']
+          format: date-time
+        offsite_target_configured:
+          type: boolean
+        retention_policy:
+          type: [string, 'null']
+          description: B/Q08：备份保留周期未确认
+        message:
+          type: [string, 'null']
