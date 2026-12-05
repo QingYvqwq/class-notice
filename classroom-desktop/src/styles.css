@@ -379,8 +379,10 @@ ol {
 
 .bar-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 22px;
+  justify-content: flex-end;
+  gap: 10px 22px;
 }
 
 .clock {
@@ -1029,6 +1031,68 @@ ol {
   margin-left: auto;
 }
 
+/* ---------- teacher grant ---------- */
+
+.grant-overlay {
+  z-index: 55;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.grant-dialog {
+  display: flex;
+  width: min(820px, 96vw);
+  max-height: 94vh;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 28px;
+}
+
+.grant-intro {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.grant-body {
+  display: grid;
+  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+
+.grant-qr {
+  width: 100%;
+  max-width: 320px;
+}
+
+.grant-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.grant-meta div {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 10px;
+}
+
+.grant-meta dt {
+  color: var(--muted);
+}
+
+.grant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* ---------- footer ---------- */
 
 .footer {
@@ -1111,5 +1175,11 @@ ol {
   }
   .published {
     display: none;
+  }
+  .grant-body {
+    grid-template-columns: 1fr;
+  }
+  .grant-qr {
+    justify-self: center;
   }
 }

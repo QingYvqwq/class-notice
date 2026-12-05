@@ -11,6 +11,9 @@ from app.api.schemas import (
     EventReportRequest,
     ForwardOut,
     NotificationEventOut,
+    NotificationStatusEventOut,
+    NotificationStatusOut,
+    NotificationVersionStatus,
 )
 from app.core.audit import add_audit
 from app.core.errors import AppError
@@ -20,10 +23,12 @@ from app.models import (
     NotificationAcknowledgement,
     NotificationEvent,
     NotificationForward,
+    NotificationRevision,
     User,
 )
-from app.services.auth import user_role_codes
+from app.services.auth import as_utc, iso_utc, user_role_codes
 from app.services.classes import can_access_class
+from app.services.notifications import ensure_notification_access
 from app.services.sync import record_change
 from app.realtime.manager import manager
 
@@ -315,3 +320,155 @@ def forward_notification(
         change.id,
     )
     return _forward_payload(forward)
+
+
+def _device_name(device: ClassroomDevice | None, device_id: int | None) -> str:
+    if device is not None:
+        return device.label or device.public_id[:8]
+    if device_id is not None:
+        return f"设备 #{device_id}"
+    return "未知设备"
+
+
+def get_notification_status(
+    db: DbSession,
+    *,
+    notification_id: int,
+    user: User,
+) -> NotificationStatusOut:
+    notification = _notification(db, notification_id)
+    ensure_notification_access(db, user, notification)
+
+    revisions = db.scalars(
+        select(NotificationRevision)
+        .where(NotificationRevision.notification_id == notification.id)
+        .order_by(NotificationRevision.version)
+    ).all()
+    version_map: dict[int, NotificationVersionStatus] = {
+        revision.version: NotificationVersionStatus(
+            version=revision.version,
+            revision_created_at=iso_utc(revision.created_at) or "",
+        )
+        for revision in revisions
+    }
+    if notification.current_version not in version_map:
+        version_map[notification.current_version] = NotificationVersionStatus(
+            version=notification.current_version,
+            revision_created_at=iso_utc(notification.created_at) or "",
+        )
+
+    def version_status(version: int) -> NotificationVersionStatus:
+        current = version_map.get(version)
+        if current is None:
+            current = NotificationVersionStatus(
+                version=version,
+                revision_created_at=iso_utc(notification.created_at) or "",
+            )
+            version_map[version] = current
+        return current
+
+    timeline: list[tuple[datetime, int, NotificationStatusEventOut]] = []
+    sequence = 0
+
+    device_rows = db.execute(
+        select(NotificationEvent, ClassroomDevice)
+        .outerjoin(ClassroomDevice, NotificationEvent.device_id == ClassroomDevice.id)
+        .where(
+            NotificationEvent.notification_id == notification.id,
+            NotificationEvent.event_type.in_(("delivered", "displayed")),
+        )
+        .order_by(NotificationEvent.occurred_at, NotificationEvent.id)
+    ).all()
+    for event, device in device_rows:
+        summary = version_status(event.notification_version)
+        occurred_at = iso_utc(event.occurred_at) or ""
+        if event.event_type == "delivered":
+            summary.delivered_count += 1
+            summary.first_delivered_at = summary.first_delivered_at or occurred_at
+            summary.last_delivered_at = occurred_at
+        else:
+            summary.displayed_count += 1
+            summary.first_displayed_at = summary.first_displayed_at or occurred_at
+            summary.last_displayed_at = occurred_at
+        name = _device_name(device, event.device_id)
+        timeline.append(
+            (
+                as_utc(event.occurred_at) or datetime.min.replace(tzinfo=timezone.utc),
+                sequence,
+                NotificationStatusEventOut(
+                    kind=event.event_type,  # type: ignore[arg-type]
+                    notification_version=event.notification_version,
+                    occurred_at=occurred_at,
+                    actor_id=event.device_id,
+                    actor_name=name,
+                    device_id=event.device_id,
+                    device_name=name,
+                ),
+            )
+        )
+        sequence += 1
+
+    acknowledgement_rows = db.execute(
+        select(NotificationAcknowledgement, User)
+        .join(User, NotificationAcknowledgement.teacher_id == User.id)
+        .where(NotificationAcknowledgement.notification_id == notification.id)
+        .order_by(NotificationAcknowledgement.confirmed_at, NotificationAcknowledgement.id)
+    ).all()
+    for acknowledgement, teacher in acknowledgement_rows:
+        summary = version_status(acknowledgement.notification_version)
+        occurred_at = iso_utc(acknowledgement.confirmed_at) or ""
+        summary.acknowledged_by = acknowledgement.teacher_id
+        summary.acknowledged_by_name = teacher.display_name
+        summary.acknowledged_at = occurred_at
+        timeline.append(
+            (
+                as_utc(acknowledgement.confirmed_at)
+                or datetime.min.replace(tzinfo=timezone.utc),
+                sequence,
+                NotificationStatusEventOut(
+                    kind="acknowledged",
+                    notification_version=acknowledgement.notification_version,
+                    occurred_at=occurred_at,
+                    actor_id=acknowledgement.teacher_id,
+                    actor_name=teacher.display_name,
+                ),
+            )
+        )
+        sequence += 1
+
+    forward_rows = db.execute(
+        select(NotificationForward, User)
+        .join(User, NotificationForward.teacher_id == User.id)
+        .where(NotificationForward.notification_id == notification.id)
+        .order_by(NotificationForward.forwarded_at, NotificationForward.id)
+    ).all()
+    for forward, teacher in forward_rows:
+        summary = version_status(forward.notification_version)
+        occurred_at = iso_utc(forward.forwarded_at) or ""
+        summary.forwarded_count += 1
+        summary.first_forwarded_at = summary.first_forwarded_at or occurred_at
+        summary.last_forwarded_at = occurred_at
+        summary.forwarded_by = forward.teacher_id
+        summary.forwarded_by_name = teacher.display_name
+        timeline.append(
+            (
+                as_utc(forward.forwarded_at) or datetime.min.replace(tzinfo=timezone.utc),
+                sequence,
+                NotificationStatusEventOut(
+                    kind="forwarded",
+                    notification_version=forward.notification_version,
+                    occurred_at=occurred_at,
+                    actor_id=forward.teacher_id,
+                    actor_name=teacher.display_name,
+                ),
+            )
+        )
+        sequence += 1
+
+    timeline.sort(key=lambda item: (item[0], item[1]))
+    return NotificationStatusOut(
+        notification_id=notification.id,
+        current_version=notification.current_version,
+        versions=[version_map[version] for version in sorted(version_map)],
+        timeline=[item[2] for item in timeline],
+    )

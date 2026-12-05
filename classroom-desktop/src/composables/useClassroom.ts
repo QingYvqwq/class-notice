@@ -27,6 +27,7 @@ import type {
   Notification,
   NotificationPage,
   SyncChange,
+  TeacherGrantCode,
 } from '@/lib/types'
 
 const APP_VERSION = '0.1.0'
@@ -98,6 +99,12 @@ export function useClassroom() {
   const viewerError = ref<string | null>(null)
   const mediaMessage = ref<string | null>(null)
 
+  const grantDialogOpen = ref(false)
+  const grantCode = ref<TeacherGrantCode | null>(null)
+  const grantQrDataUrl = ref<string | null>(null)
+  const grantLoading = ref(false)
+  const grantError = ref<string | null>(null)
+
   let cacheAdapter: CacheAdapter | null = null
   let stopped = true
   let clockTimer: number | null = null
@@ -133,6 +140,16 @@ export function useClassroom() {
       return 0
     }
     const expiresAt = parseServerTimestamp(enrollment.value.expires_at)
+    if (expiresAt === null) {
+      return 0
+    }
+    return Math.max(0, Math.floor((expiresAt - now.value) / 1000))
+  })
+  const grantRemaining = computed(() => {
+    if (!grantCode.value) {
+      return 0
+    }
+    const expiresAt = parseServerTimestamp(grantCode.value.expires_at)
     if (expiresAt === null) {
       return 0
     }
@@ -264,6 +281,47 @@ export function useClassroom() {
       qrDataUrl.value = null
       pairingError.value = `二维码生成失败：${errorMessage(error, '未知错误')}`
     }
+  }
+
+  async function generateGrantCode(): Promise<void> {
+    const token = currentToken()
+    if (!token) {
+      grantError.value = '设备尚未绑定，无法生成教师授权码'
+      return
+    }
+    grantLoading.value = true
+    grantError.value = null
+    try {
+      const code = await api.createTeacherGrantCode(token)
+      grantCode.value = code
+      grantQrDataUrl.value = await QRCode.toDataURL(code.qr_payload, {
+        errorCorrectionLevel: 'M',
+        margin: 2,
+        width: 320,
+        color: { dark: '#17201d', light: '#ffffff' },
+      })
+      markOnline()
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        await handleCredentialRevoked()
+        return
+      }
+      markNetworkFailure(error)
+      grantError.value = errorMessage(error, '无法生成教师授权码')
+    } finally {
+      grantLoading.value = false
+    }
+  }
+
+  async function openGrantDialog(): Promise<void> {
+    grantDialogOpen.value = true
+    if (!grantCode.value || grantRemaining.value <= 0) {
+      await generateGrantCode()
+    }
+  }
+
+  function closeGrantDialog(): void {
+    grantDialogOpen.value = false
   }
 
   async function beginPairing(): Promise<void> {
@@ -1075,6 +1133,12 @@ export function useClassroom() {
     viewerLoading,
     viewerError,
     mediaMessage,
+    grantDialogOpen,
+    grantCode,
+    grantQrDataUrl,
+    grantLoading,
+    grantError,
+    grantRemaining,
     viewerCanPrev,
     viewerCanNext,
     beginPairing,
@@ -1084,5 +1148,8 @@ export function useClassroom() {
     closeViewer,
     previousImage,
     nextImage,
+    openGrantDialog,
+    closeGrantDialog,
+    generateGrantCode,
   }
 }

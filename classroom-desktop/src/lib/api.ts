@@ -5,6 +5,7 @@ import type {
   NotificationPage,
   SyncChangesResponse,
   SyncState,
+  TeacherGrantCode,
   WsTicket,
 } from './types'
 
@@ -107,6 +108,13 @@ export class ClassroomApi {
 
   getWsTicket(token: string): Promise<WsTicket> {
     return this.request<WsTicket>('/api/v1/device/ws-ticket', {
+      method: 'POST',
+      token,
+    })
+  }
+
+  createTeacherGrantCode(token: string): Promise<TeacherGrantCode> {
+    return this.request<TeacherGrantCode>('/api/v1/device/teacher-grant-codes', {
       method: 'POST',
       token,
     })

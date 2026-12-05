@@ -32,6 +32,12 @@ def as_utc(value: datetime | None) -> datetime | None:
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
 
+def iso_utc(value: datetime | None) -> str | None:
+    """Serialize as UTC with an explicit offset; SQLite returns naive datetimes."""
+    normalized = as_utc(value)
+    return normalized.isoformat() if normalized is not None else None
+
+
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
