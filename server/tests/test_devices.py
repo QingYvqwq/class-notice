@@ -321,3 +321,64 @@ def test_device_auth_heartbeat_and_teacher_grant(client, db):
     )
     assert after_revoke.status_code == 200
     assert after_revoke.json()["items"] == []
+
+
+def test_device_revoke_revokes_teacher_grants(client, db):
+    admin_token, classroom = _bootstrap_and_login(client, db)
+    enrollment = _enroll(client)
+    bound = client.post(
+        f"/api/v1/device-enrollments/{enrollment['enrollment_id']}/bind",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"pairing_code": _code_from_qr(enrollment["qr_payload"]), "class_id": classroom.id},
+    )
+    assert bound.status_code == 200, bound.text
+    device_id = bound.json()["id"]
+    device_token = enrollment["enrollment_secret"]
+
+    created = client.post(
+        "/api/v1/admin/users",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={
+            "username": "grant-device-revoke",
+            "display_name": "授权教师",
+            "initial_password": "GrantPass123",
+            "role_assignments": [{"role_code": "subject_teacher", "scopes": []}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    teacher_token = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": "grant-device-revoke",
+            "password": "GrantPass123",
+            "client_type": "desktop_teacher",
+        },
+    ).json()["access_token"]
+
+    grant_code = client.post(
+        "/api/v1/device/teacher-grant-codes",
+        headers={"Authorization": f"Bearer {device_token}"},
+    )
+    assert grant_code.status_code == 201, grant_code.text
+    grant = client.post(
+        f"/api/v1/device-enrollments/{grant_code.json()['enrollment_id']}/grant-teacher",
+        headers={"Authorization": f"Bearer {teacher_token}"},
+        json={"pairing_code": _code_from_qr(grant_code.json()["qr_payload"])},
+    )
+    assert grant.status_code == 201, grant.text
+    before = client.get(
+        "/api/v1/classes", headers={"Authorization": f"Bearer {teacher_token}"}
+    )
+    assert [item["id"] for item in before.json()["items"]] == [classroom.id]
+
+    revoked = client.post(
+        f"/api/v1/devices/{device_id}/revoke",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={},
+    )
+    assert revoked.status_code == 200, revoked.text
+    after = client.get(
+        "/api/v1/classes", headers={"Authorization": f"Bearer {teacher_token}"}
+    )
+    assert after.status_code == 200
+    assert after.json()["items"] == []
