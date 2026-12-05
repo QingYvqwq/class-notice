@@ -26,7 +26,7 @@ from app.models import (
     NotificationRevision,
     User,
 )
-from app.services.auth import as_utc, iso_utc, user_role_codes
+from app.services.auth import iso_utc, user_role_codes
 from app.services.classes import can_access_class
 from app.services.notifications import ensure_notification_access
 from app.services.sync import record_change
@@ -367,9 +367,6 @@ def get_notification_status(
             version_map[version] = current
         return current
 
-    timeline: list[tuple[datetime, int, NotificationStatusEventOut]] = []
-    sequence = 0
-
     device_rows = db.execute(
         select(NotificationEvent, ClassroomDevice)
         .outerjoin(ClassroomDevice, NotificationEvent.device_id == ClassroomDevice.id)
@@ -379,6 +376,7 @@ def get_notification_status(
         )
         .order_by(NotificationEvent.occurred_at, NotificationEvent.id)
     ).all()
+    devices: dict[int, ClassroomDevice] = {}
     for event, device in device_rows:
         summary = version_status(event.notification_version)
         occurred_at = iso_utc(event.occurred_at) or ""
@@ -390,24 +388,10 @@ def get_notification_status(
             summary.displayed_count += 1
             summary.first_displayed_at = summary.first_displayed_at or occurred_at
             summary.last_displayed_at = occurred_at
-        name = _device_name(device, event.device_id)
-        timeline.append(
-            (
-                as_utc(event.occurred_at) or datetime.min.replace(tzinfo=timezone.utc),
-                sequence,
-                NotificationStatusEventOut(
-                    kind=event.event_type,  # type: ignore[arg-type]
-                    notification_version=event.notification_version,
-                    occurred_at=occurred_at,
-                    actor_id=event.device_id,
-                    actor_name=name,
-                    device_id=event.device_id,
-                    device_name=name,
-                ),
-            )
-        )
-        sequence += 1
+        if device is not None:
+            devices[device.id] = device
 
+    teacher_names: dict[int, str] = {}
     acknowledgement_rows = db.execute(
         select(NotificationAcknowledgement, User)
         .join(User, NotificationAcknowledgement.teacher_id == User.id)
@@ -420,21 +404,7 @@ def get_notification_status(
         summary.acknowledged_by = acknowledgement.teacher_id
         summary.acknowledged_by_name = teacher.display_name
         summary.acknowledged_at = occurred_at
-        timeline.append(
-            (
-                as_utc(acknowledgement.confirmed_at)
-                or datetime.min.replace(tzinfo=timezone.utc),
-                sequence,
-                NotificationStatusEventOut(
-                    kind="acknowledged",
-                    notification_version=acknowledgement.notification_version,
-                    occurred_at=occurred_at,
-                    actor_id=acknowledgement.teacher_id,
-                    actor_name=teacher.display_name,
-                ),
-            )
-        )
-        sequence += 1
+        teacher_names[teacher.id] = teacher.display_name
 
     forward_rows = db.execute(
         select(NotificationForward, User)
@@ -450,25 +420,56 @@ def get_notification_status(
         summary.last_forwarded_at = occurred_at
         summary.forwarded_by = forward.teacher_id
         summary.forwarded_by_name = teacher.display_name
-        timeline.append(
-            (
-                as_utc(forward.forwarded_at) or datetime.min.replace(tzinfo=timezone.utc),
-                sequence,
-                NotificationStatusEventOut(
-                    kind="forwarded",
-                    notification_version=forward.notification_version,
-                    occurred_at=occurred_at,
-                    actor_id=forward.teacher_id,
-                    actor_name=teacher.display_name,
-                ),
-            )
-        )
-        sequence += 1
+        teacher_names[teacher.id] = teacher.display_name
 
-    timeline.sort(key=lambda item: (item[0], item[1]))
+    # The timeline is built from persisted NotificationEvent rows ordered by the
+    # monotonic event id. MySQL DATETIME may truncate sub-second precision, so
+    # ordering by occurred_at alone can reorder events that happened in the same
+    # second.
+    timeline_events = db.scalars(
+        select(NotificationEvent)
+        .where(
+            NotificationEvent.notification_id == notification.id,
+            NotificationEvent.event_type.in_(
+                ("delivered", "displayed", "acknowledged", "forwarded")
+            ),
+        )
+        .order_by(NotificationEvent.id)
+    ).all()
+    timeline: list[NotificationStatusEventOut] = []
+    for event in timeline_events:
+        if event.event_type in ("delivered", "displayed"):
+            name = _device_name(devices.get(event.device_id or -1), event.device_id)
+            timeline.append(
+                NotificationStatusEventOut(
+                    kind=event.event_type,  # type: ignore[arg-type]
+                    notification_version=event.notification_version,
+                    occurred_at=iso_utc(event.occurred_at) or "",
+                    actor_id=event.device_id,
+                    actor_name=name,
+                    device_id=event.device_id,
+                    device_name=name,
+                )
+            )
+        else:
+            actor_name = (
+                teacher_names.get(event.actor_id)
+                if event.actor_id is not None
+                else None
+            ) or "未知教师"
+            timeline.append(
+                NotificationStatusEventOut(
+                    kind=event.event_type,  # type: ignore[arg-type]
+                    notification_version=event.notification_version,
+                    occurred_at=iso_utc(event.occurred_at) or "",
+                    actor_id=event.actor_id,
+                    actor_name=actor_name,
+                )
+            )
+
     return NotificationStatusOut(
         notification_id=notification.id,
         current_version=notification.current_version,
         versions=[version_map[version] for version in sorted(version_map)],
-        timeline=[item[2] for item in timeline],
+        timeline=timeline,
     )
