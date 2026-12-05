@@ -6,22 +6,44 @@
 *.key
 *.p12
 *.pfx
+*.p8
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+.ssh/
 secrets/
 credentials/
+.netrc
+.pypirc
+*service-account*.json
+*.ovpn
 
 # Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.egg-info/
+.tox/
+.nox/
+build/
+pip-wheel-metadata/
 
-# Node
+# Node / Vue
 node_modules/
 dist/
 .vite/
+coverage/
+*.tsbuildinfo
 
 # Rust / Tauri
 target/
@@ -30,9 +52,29 @@ target/
 *.db
 *.sqlite
 *.sqlite3
+*-wal
+*-shm
+*-journal
 backups/
+backup-*/
 *.sql
+!**/migrations/**/*.sql
 *.dump
+*.dump.gz
+*.sql.gz
+*.bak
+*.backup
+*.tar.gz
+*.tgz
+*.zip
+*.7z
+*.rar
+
+# Local test data
+local-test-data/
+test-data/local/
+*.local
+*.local.*
 
 # Logs and local state
 *.log
