@@ -193,3 +193,82 @@ class DeviceTeacherGrant(BaseModel):
     status: Literal["active", "revoked"]
     capabilities: list[str]
     granted_at: str | None = None
+
+
+NotificationCategory = Literal["homework", "teaching", "exam", "temporary", "school", "other"]
+NotificationPriority = Literal["normal", "important", "urgent"]
+NotificationStatus = Literal["draft", "published", "revoked"]
+
+
+class NotificationCreateRequest(BaseModel):
+    class_id: int
+    title: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1)
+    category: NotificationCategory
+    priority: NotificationPriority
+    valid_from: str | None = None
+    valid_until: str | None = None
+
+
+class NotificationUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    body: str | None = Field(default=None, min_length=1)
+    category: NotificationCategory | None = None
+    priority: NotificationPriority | None = None
+    valid_from: str | None = None
+    valid_until: str | None = None
+    change_summary: str | None = Field(default=None, max_length=500)
+
+
+class PublishRequest(BaseModel):
+    publish_at: str | None = None
+
+
+class RevokeRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class NotificationOut(BaseModel):
+    id: int
+    class_id: int
+    school_id: int
+    grade_id: int
+    title: str
+    body: str
+    category: NotificationCategory
+    priority: NotificationPriority
+    status: NotificationStatus
+    version: int
+    display_duration_seconds: int
+    published_at: str | None = None
+    scheduled_for: str | None = None
+    revoked_at: str | None = None
+    valid_from: str
+    valid_until: str
+    created_by: int
+    created_at: str
+    updated_at: str
+    lock_version: int
+
+
+class NotificationRevisionOut(BaseModel):
+    id: int
+    notification_id: int
+    version: int
+    title: str
+    body: str
+    category: NotificationCategory
+    priority: NotificationPriority
+    created_by: int
+    created_at: str
+    change_summary: str | None = None
+
+
+class NotificationPage(BaseModel):
+    items: list[NotificationOut]
+    page: PageMeta
+
+
+class NotificationRevisionPage(BaseModel):
+    items: list[NotificationRevisionOut]
+    page: PageMeta

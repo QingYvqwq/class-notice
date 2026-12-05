@@ -85,6 +85,30 @@ PAIRING_CODE_TTL_SECONDS=600
 
 设备的 enrollment secret 在绑定时作为设备 Bearer 凭证使用；服务端只保存其摘要，不保存明文。教师授权持续到管理员撤权或账号停用，不设自动到期。
 
+### 通知核心
+
+已实现：
+
+- `GET /api/v1/notifications`、`GET /api/v1/notifications/{id}`
+- `POST /api/v1/notifications` 创建草稿
+- `PATCH /api/v1/notifications/{id}` 修改并递增版本
+- `POST /api/v1/notifications/{id}/publish`
+- `POST /api/v1/notifications/{id}/revoke`
+- `GET /api/v1/notifications/{id}/history`
+
+默认有效期：普通 24 小时、重要 72 小时、紧急 7 天。自定义有效期需要配置 `MAX_NOTIFICATION_VALIDITY_HOURS`，本地测试可设置：
+
+```text
+MAX_NOTIFICATION_VALIDITY_HOURS=168
+```
+
+该值只是测试占位，最终最大期限仍为 PENDING（P01）。未来时间的 `publish_at` 会保存在 `scheduled_for`，当前需要由定时发布服务/任务把到期通知切换为 published；本阶段提供了 `publish_due_notifications()` 服务函数和本地 CLI；自动调度将在同步/后台任务阶段接入。可手动执行：
+
+```powershell
+cd server
+.venv\Scripts\python.exe -m app.cli.publish_due
+```
+
 ### 首次管理员初始化
 
 必须在服务器本机执行，不提供公网初始化接口。交互式输入密码，不写入日志：

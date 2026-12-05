@@ -15,6 +15,8 @@ os.environ["LOG_LEVEL"] = "WARNING"
 os.environ["WEB_ADMIN_SESSION_TTL_MINUTES"] = "60"
 # Test-only QR TTL. The real QR TTL is still PENDING (P02).
 os.environ["PAIRING_CODE_TTL_SECONDS"] = "600"
+# Test-only maximum validity; final value is PENDING (P01).
+os.environ["MAX_NOTIFICATION_VALIDITY_HOURS"] = "168"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
