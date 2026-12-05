@@ -1,16 +1,16 @@
-# WebSocket 事件契约（V1 架构稿）
+# WebSocket 事件契约（V1 阶段 0 修订稿）
 
-> 状态：候选契约，尚未冻结。WebSocket 是实时提示通道，不是唯一一致性保障；断线后必须通过 HTTP 同步接口补齐。
+> 状态：阶段 0 审计后的契约。WebSocket 是实时提示通道，不是唯一一致性保障；断线后必须通过 HTTP 同步接口补齐。
 
 ## 1. 契约分类
 
 | 标记 | 含义 |
 |---|---|
-| A | 已有明确业务规则支持，可冻结基础结构 |
-| B | 候选设计，需确认 |
-| C | 依赖 Q16、Q17、Q11 等未决问题，必须等待决策 |
+| A / CONFIRMED | 已有明确业务规则支持，可冻结基础结构 |
+| B / PROPOSED | 候选设计或缺少非阻塞参数，需确认 |
+| C / PENDING | 依赖未决参数，不得按最终行为实现 |
 
-本文所有事件均受分类约束；事件信封和鉴权流程属于 A/B，具体参数和修改/撤销语义属于 B/C。
+本文事件信封、鉴权流程、通知版本、心跳参数和教师设备授权已确认；具体 TTL/CSRF/图片格式等参数仍 PENDING。
 
 ## 2. 连接与鉴权
 
@@ -23,7 +23,7 @@
 5. 未认证连接不得接收业务事件；失败发送 `auth.error` 并关闭连接。
 6. 连接建立后，客户端通过 HTTP 同步当前游标；WS 只发送增量提示。
 
-> 认证方式为架构推荐（服务端不透明会话），最终参数待确认。HTTPS/WSS 只保护传输，不替代身份认证、会话校验和权限校验。
+> 认证方式已确认为服务端不透明会话；WebUI Cookie、桌面 Bearer、设备独立凭证。TTL/CSRF 具体参数 PENDING。HTTPS/WSS 只保护传输，不替代身份认证、会话校验和权限校验。
 
 ### 2.2 握手消息
 
@@ -47,8 +47,11 @@
   "connection_id": "uuid",
   "server_time": "2026-12-05T00:00:00Z",
   "heartbeat": {
-    "mode": "candidate",
-    "note": "Q16 未决，不固定间隔"
+    "mode": "confirmed",
+    "interval_seconds": 20,
+    "offline_after_seconds": 60,
+    "missed_threshold": 3,
+    "backoff_seconds": [2, 4, 8, 16, 30]
   }
 }
 ```
@@ -66,8 +69,8 @@
 
 - 客户端类型：`classroom`（教室设备）、`teacher`（教师桌面端）、`admin-web`（管理 WebUI，可后续实现）。
 - 教室设备只能订阅自身绑定班级；教师只能订阅授权范围内班级；服务端必须校验，不得依赖客户端声明。
-- ticket 一次性、短时有效；具体有效期待认证方案确认。
-- 心跳参数见 Q16，不得在本文固定间隔/超时。
+- ticket 一次性、短时有效；具体有效期为 PENDING（P03/P04）。
+- 心跳：20 秒发送间隔；60 秒无有效在线判定离线；丢失 3 次按离线；重连退避 2/4/8/16/30 秒，之后 30 秒。
 
 ## 3. 事件信封
 
@@ -128,28 +131,30 @@
 - 客户端重连后必须使用 HTTP 增量同步；不得假设 WS 会重放所有历史。
 - 客户端不得因为 WS 事件缺失而自行推断通知状态；服务端 HTTP 查询/同步是权威。
 - 事件顺序以服务端 `cursor` 为准；客户端应检测游标缺口并触发同步。
-- 离线期间发生的事件由 HTTP 同步补齐；Q17 决定修改/撤销的最终补偿语义，本文不提前冻结。
+- 离线期间发生的事件由 HTTP 同步补齐；修改/撤销按通知版本同步，撤销后停止当前展示但保留历史。
+- 旧版本确认不自动成为新版本确认；客户端必须按事件中的通知版本更新状态。
 - 服务端可发送 `sync.required` 要求客户端执行全量/增量同步。
 
 ## 5. 事件目录
 
 | 事件 | 发送方 | 接收方 | 持久化 | 重连补发 | 分类 |
 |---|---|---|---|---|---|
-| `device.online` | 服务端 | 教师/管理员 | 否/可选审计 | 否 | B-Q16 |
-| `device.offline` | 服务端 | 教师/管理员 | 是（状态变化可审计） | 可通过状态查询 | B-Q16 |
+| `device.online` | 服务端 | 教师/管理员 | 否/可选审计 | 否 | A |
+| `device.offline` | 服务端 | 教师/管理员 | 是（状态变化可审计） | 可通过状态查询 | A |
 | `notification.published` | 服务端 | 教室设备、授权教师 | 是 | 是（同步） | A |
-| `notification.updated` | 服务端 | 教室设备、授权教师 | 是 | 是（同步） | C-Q17 |
-| `notification.revoked` | 服务端 | 教室设备、授权教师 | 是 | 是（同步） | C-Q17 |
+| `notification.updated` | 服务端 | 教室设备、授权教师 | 是 | 是（同步） | A |
+| `notification.revoked` | 服务端 | 教室设备、授权教师 | 是 | 是（同步） | A |
 | `notification.delivered` | 服务端 | 授权教师 | 是（事件） | 是（同步） | A |
-| `notification.displayed` | 服务端 | 授权教师 | 是（事件） | 是（同步） | A/B（设备上报语义待确认） |
-| `notification.acknowledged` | 服务端 | 授权教师、教室设备 | 是（首次确认记录） | 是（同步） | A |
+| `notification.displayed` | 服务端 | 授权教师 | 是（事件） | 是（同步） | A |
+| `notification.acknowledged` | 服务端 | 授权教师、教室设备 | 是（按版本首次确认） | 是（同步） | A |
 | `notification.forwarded` | 服务端 | 授权教师、教室设备 | 是（转告记录） | 是（同步） | A |
+| `notification.undeliverable` | 服务端 | 授权教师 | 是（事件） | 是（同步） | A |
 | `sync.required` | 服务端 | 客户端 | 否 | 是（重连后按需） | B |
 | `system.service_status` | 服务端 | 教师/管理员 | 否/可选 | 否 | B |
 | `system.error` | 服务端 | 客户端 | 否 | 否 | B |
-| `heartbeat.ping` | 服务端 | 客户端 | 否 | 否 | C-Q16 |
-| `heartbeat.pong` | 客户端 | 服务端 | 否 | 否 | C-Q16 |
-| `device.authorization_changed` | 服务端 | 设备/教师 | 是 | 是 | B-Q11 |
+| `heartbeat.ping` | 服务端 | 客户端 | 否 | 否 | A |
+| `heartbeat.pong` | 客户端 | 服务端 | 否 | 否 | A |
+| `device.authorization_changed` | 服务端 | 设备/教师 | 是 | 是 | A |
 
 > `docs/API_SPEC.md` 早期占位名 `notification.created`、`device.status_changed` 已由本文件事件目录取代（分别对应发布事件和设备在线/离线事件）。V1 不定义审核相关事件。
 
@@ -159,7 +164,7 @@
 
 - 发送方：服务端。
 - 接收方：该设备所属班级的授权教师/管理员。
-- 触发条件：服务端判定设备在线（判定窗口/抖动处理待 Q16）。
+- 触发条件：服务端在心跳阈值内判定设备在线（心跳 20 秒，离线阈值 60 秒，丢失 3 次按离线）。
 - 必需字段：`event_id`、`event_type`、`schema_version`、`occurred_at`、`scope`。
 - message 结构：
 
@@ -187,7 +192,7 @@
 
 - 发送方：服务端。
 - 接收方：该设备所属班级的授权教师/管理员。
-- 触发条件：服务端按离线判定规则（60 秒阈值已知；容错窗口待 Q16）判定离线。
+- 触发条件：服务端连续 60 秒无有效在线或丢失 3 次心跳后判定离线；60 秒是最终判定条件。
 - 必需字段：信封 + 设备 public_id、class_id、last_seen_at。
 - 鉴权：同 `device.online`。
 - 幂等性：按 event_id/状态去重。
@@ -199,28 +204,28 @@
 - 发送方：服务端。
 - 接收方：绑定班级的教室设备；有查看权限的教师。
 - 触发条件：通知成功发布（立即或定时到达发布时间）。
-- 必需字段：信封 + 通知摘要（id、title、priority、category、published_at、display_duration_seconds）。
+- 必需字段：信封 + notification_id、version=1、title、priority、category、published_at、display_duration_seconds、valid_until。
 - 完整内容获取：客户端收到事件后应通过 HTTP 通知详情/同步接口获取权威内容；事件 payload 可包含摘要，不得依赖其完整性。
 - 鉴权：教室设备限本班；教师限授权范围。
-- 幂等性：客户端按 event_id + notification_id 去重。
+- 幂等性：客户端按 event_id + notification_id + version 去重。
 - 重连补发：是，通过 HTTP 同步；WS 可重发最近事件但不保证。
 - 持久化：是，写变更日志。
-- 分类：A；展示时长字段 A，紧急结束 Q02 不在此事件中表达。
+- 分类：A。
 
 ### 6.4 `notification.updated`
 
 - 发送方：服务端。
 - 接收方：本班设备、授权教师。
 - 触发条件：已发布通知被修改并成功保存。
-- 必需字段：信封 + notification_id、变更摘要、当前 `row_version`。
-- **Q17 未定**：是否立即同步、已展示通知如何更新、确认/转告是否保留、是否产生业务版本号、事件与版本如何关联。payload 中的 `revision_id` 为候选字段，不得据此冻结客户端行为。
+- 必需字段：信封 + notification_id、notification_version（新版本）、变更摘要、changed_fields。
+- 已确认行为：修改递增版本，保存前后内容；教室端收到后刷新当前展示；旧版本确认不自动成为新版本确认；确认/转告记录保留。该实时事件对应内部事件记录 `revision_created`。
 - 鉴权：同通知范围。
-- 幂等性：按 event_id + notification_id + row_version 去重/排序，但版本语义待 Q17。
-- 重连补发：通过 HTTP 同步；WS 补偿规则待 Q17。
+- 幂等性：按 event_id + notification_id + notification_version 去重/排序。
+- 重连补发：通过 HTTP 同步；WS 补偿按版本。
 - 持久化：是。
-- 分类：C-Q17。
+- 分类：A。
 
-候选 payload：
+payload：
 
 ```json
 {
@@ -232,10 +237,9 @@
   "scope": { "class_id": 1, "device_id": "uuid-or-null" },
   "payload": {
     "notification_id": 100,
-    "row_version": 3,
-    "revision_id": 12,
+    "notification_version": 3,
     "changed_fields": ["title", "body"],
-    "sync_semantics": "pending-Q17"
+    "change_summary": "更新作业提交时间"
   }
 }
 ```
@@ -245,46 +249,46 @@
 - 发送方：服务端。
 - 接收方：本班设备、授权教师。
 - 触发条件：撤销权限校验通过并成功撤销。
-- 必需字段：信封 + notification_id、revoked_at、revoked_by（脱敏/公开范围待定）。
-- **Q17 未定**：教室端是否立即移除展示、历史如何保留、离线补偿如何处理。
+- 必需字段：信封 + notification_id、notification_version、revoked_at、revoked_by（脱敏/公开范围待定）。
+- 已确认行为：撤销后教室端停止当前展示；历史和已产生的事件保留；离线设备恢复后按服务端同步。
 - 鉴权：服务端已校验撤销范围；WS 不重新授予权限。
 - 幂等性：按 event_id + notification_id 去重；重复撤销返回既有状态。
 - 重连补发：HTTP 同步；WS 不保证。
 - 持久化：是。
-- 分类：C-Q17。
+- 分类：A。
 
 ### 6.6 `notification.delivered`
 
 - 发送方：服务端。
 - 接收方：授权教师。
 - 触发条件：设备成功接收/确认送达（具体以服务端事件定义为准）。
-- 必需字段：信封 + notification_id、device_public_id、delivered_at。
+- 必需字段：信封 + notification_id、notification_version、device_public_id、delivered_at。
 - 鉴权：教师范围过滤。
 - 幂等性：按 event_id/事件记录去重。
 - 重连补发：是，通过同步。
 - 持久化：是，`notification_events`。
-- 分类：A；设备上报接口语义仍需与 Q17 版本关联分开。
+- 分类：A。
 
 ### 6.7 `notification.displayed`
 
 - 发送方：服务端。
 - 接收方：授权教师。
 - 触发条件：设备上报已展示并经服务端记录。
-- 必需字段：信封 + notification_id、device_public_id、displayed_at。
+- 必需字段：信封 + notification_id、notification_version、device_public_id、displayed_at。
 - 鉴权：教师范围过滤。
 - 幂等性：按 idempotency_key/event_id 去重。
 - 重连补发：是，通过同步。
 - 持久化：是。
-- 分类：A/B；设备上报已展示事件是否允许仍待权限确认（PERMISSIONS 冻结项）。
+- 分类：A；设备上报已展示事件的具体权限仍 PENDING（PERMISSIONS）。
 
 ### 6.8 `notification.acknowledged`
 
 - 发送方：服务端。
 - 接收方：授权教师、本班设备（是否需要设备提示待确认）。
-- 触发条件：首次确认成功（数据库唯一约束保证只有一个成功者）。
-- 必需字段：信封 + notification_id、first_confirmer_teacher_id（公开范围待定）、confirmed_at。
+- 触发条件：该通知版本首次确认成功（唯一约束 `notification_id + notification_version`）。
+- 必需字段：信封 + notification_id、notification_version、first_confirmer_teacher_id（公开范围待定）、confirmed_at。
 - 鉴权：范围过滤；不包含教师敏感信息，除非产品确认。
-- 幂等性：按 event_id + notification_id 去重；重复确认返回 409。
+- 幂等性：按 event_id + notification_id + notification_version 去重；重复确认返回 409。
 - 重连补发：是，通过同步。
 - 持久化：是，`notification_acknowledgements` + event。
 - 分类：A。
@@ -293,10 +297,10 @@
 
 - 发送方：服务端。
 - 接收方：授权教师、本班设备（是否展示待确认）。
-- 触发条件：首次确认者成功转告。
-- 必需字段：信封 + notification_id、first_confirmer_teacher_id、forwarded_at。
+- 触发条件：该版本首次确认者成功转告。
+- 必需字段：信封 + notification_id、notification_version、first_confirmer_teacher_id、forwarded_at。
 - 鉴权：范围过滤。
-- 幂等性：按 event_id + notification_id + 操作幂等键去重。
+- 幂等性：按 event_id + notification_id + notification_version + 操作幂等键去重。
 - 重连补发：是。
 - 持久化：是。
 - 分类：A。
@@ -341,25 +345,37 @@
 
 - 发送方：服务端 ping；客户端 pong。
 - 接收方：对端。
-- 触发条件：连接保活；具体间隔、超时、丢失次数、容错窗口待 Q16。
+- 触发条件：连接保活；心跳 20 秒；服务端 60 秒离线阈值；丢失 3 次按离线；重连退避 2/4/8/16/30 秒，之后 30 秒。
 - 必需字段：type、nonce、server_time（ping）；type、nonce（pong）。
 - 鉴权：仅已认证连接。
 - 幂等性：按 nonce。
 - 重连补发：否。
 - 持久化：否。
-- 分类：C-Q16；**不得固定间隔或超时数值**。
+- 分类：A。
 
 ### 6.14 `device.authorization_changed`
 
 - 发送方：服务端。
 - 接收方：设备、相关教师。
-- 触发条件：教师设备授权新增/撤销/过期（Q11 未定）。
-- 必需字段：device_public_id、teacher_user_id、status、changed_at。
+- 触发条件：教师设备授权新增、撤销或账号停用导致失效。
+- 必需字段：device_public_id、teacher_user_id、status、capabilities、changed_at。
 - 鉴权：范围过滤。
 - 幂等性：按 event_id/授权记录版本。
 - 重连补发：是，通过同步。
 - 持久化：是。
-- 分类：B-Q11；不得据此冻结任课教师能力和有效期。
+- 分类：A；能力为查看/确认/转告，不含设备管理。
+
+### 6.15 `notification.undeliverable`
+
+- 发送方：服务端。
+- 接收方：授权教师。
+- 触发条件：服务端判定通知无法送达（原因：设备离线/绑定异常/附件缺失等，具体判定规则在实现阶段定义）。
+- 必需字段：信封 + notification_id、notification_version、reason、detected_at。
+- 鉴权：教师范围过滤。
+- 幂等性：按 event_id + notification_id + reason 去重。
+- 重连补发：是，通过同步。
+- 持久化：是，`notification_events`。
+- 分类：A；具体“无法送达”判定阈值/窗口仍需实现阶段测试，不擅自写死。
 
 ## 7. 客户端处理要求
 
@@ -368,7 +384,7 @@
 - 事件携带的 payload 只是提示/摘要；通知正文、附件和权威状态通过 HTTP 获取。
 - 离线时继续展示缓存；状态栏显示离线；不得逐条提示过期；不得伪造服务端事件。
 - 同步失败保留缓存；恢复后再次同步；服务端数据覆盖客户端缓存。
-- WebSocket 断开后按 Q16 待定策略重连；不得自行固定退避参数。
+- WebSocket 断开心跳按 20 秒发送，重连退避 2/4/8/16/30 秒，之后 30 秒。
 - 任何审核相关事件在 V1 不得发送/展示；未来启用审核时另行版本化。
 
 ## 8. 服务端实现约束
@@ -385,13 +401,14 @@
 已完成：
 
 - `docs/API_SPEC.md` 的 WebSocket 事件列表已更新为本文事件目录；早期占位名不再作为契约。
-- `docs/ERD.md` 已包含 `sync_changes`、`notification_events` 和 Q17 候选边界。
-- `docs/TEST_PLAN.md` 已保留 Q16/Q17 测试占位。
-- `docs/DECISIONS.md` ADR-007、ADR-013、ADR-014、ADR-017 已记录实时/同步边界。
+- `docs/ERD.md` 已包含 `sync_changes`、`notification_events`、通知版本和按版本确认。
+- `docs/TEST_PLAN.md` 已更新 Q16/Q17 测试要求。
+- `docs/DECISIONS.md` ADR-007、ADR-008、ADR-013、ADR-014、ADR-017 已更新确认状态。
 
 仍需在后续实现阶段处理：
 
-- 认证 ticket 的具体 TTL、心跳参数（Q16）、修改/撤销同步语义（Q17）。
-- 事件 payload 的最终 schema 版本化和客户端兼容策略。
+- 认证 ticket 的具体 TTL、WebSocket 重连实现细节。
+- 事件 payload 的最终 schema 版本化、客户端兼容策略和无法送达判定测试。
+- 多通知图片查看器排队 P07。
 
-V1 不生成审核事件；Q11/Q16/Q17 未决部分保持候选状态。
+V1 不生成审核事件；Q16/Q17 业务规则已确认，剩余 PENDING 参数见 `docs/OPEN_QUESTIONS.md`。

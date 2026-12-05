@@ -11,15 +11,15 @@
 - permission_scopes：角色授权范围
 - schools：学校（扩展预留）
 - grades：年级（扩展预留）
-- classes：班级
+- classes：班级；包含当前班主任关系（管理员可调整）
 - classroom_devices：教室设备
-- device_teacher_grants：教师与设备/班级授权关联
-- notifications：通知主表
-- notification_revisions：通知编辑历史
+- device_teacher_grants：教师设备授权（查看/确认/转告；不包含设备管理）
+- notifications：通知主表；包含当前版本号
+- notification_revisions：通知版本历史（每个版本完整快照）
 - notification_reviews：审核记录（预留；V1 不启用）
 - notification_events：送达、展示、确认、转告等事件
 - notification_attachments：附件元数据
-- sessions：登录会话/设备登录记录（推荐服务端不透明会话，最终方案待用户确认，可调整）
+- sessions：登录会话（服务端不透明会话已确认；WebUI 系统管理员有期限，其他账号不自动到期；TTL PENDING）
 - audit_logs：审计日志
 - sync_cursors：同步游标/版本
 - system_settings：系统配置
@@ -30,12 +30,13 @@
 - 关键表有 created_at、updated_at。
 - 通知历史永久保留；撤销使用状态/时间记录，不物理删除通知、事件、确认/转告记录和已发布附件。
 - 审计日志与通知事件区分。
-- 附件二进制不建议直接塞入 MySQL。
+- 附件二进制不入 MySQL；使用服务端本地文件系统，数据库只存元数据和存储标识。
 - 设备令牌只存安全摘要或采用安全凭证方案，不明文保存长期秘密。
 - 索引必须覆盖班级通知列表、状态查询、事件时间线、同步游标。
 - 审核能力预留：通知状态可保留待审核扩展，审核记录表为后续预留；V1 不得写入待审核通知或审核记录，也不得让 V1 出现无法处理的待审核状态。
 - 撤销范围：通知必须能解析出学校/年级/班级归属；permission_scopes 需支持全局、学校、年级、班级范围；索引需覆盖按授权范围撤销查询。
-- Q17：notification_revisions 与 notification_events 的版本关联方式待定；事件表需预留 revision/version 关联能力，但不得在决策前固定契约。
+- 通知版本：首次发布版本 1，每次修改递增；notification_revisions 保存完整版本快照；事件、确认、转告关联 notification_version。
+- 首次确认唯一约束为 `UNIQUE(notification_id, notification_version)`，不是仅按 notification_id 唯一。
 - audit_logs 需记录操作者、角色/授权范围、通知归属范围、操作结果。
 - 所有结构变更使用 Alembic。
 - 必须考虑唯一约束：一个班级最多一个有效教室设备绑定。
