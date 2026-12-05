@@ -313,24 +313,75 @@ npm run tauri -- info
 
 教室端已通过 `tauri build --no-bundle` 编译（Windows 凭据管理器与 SQLite 插件均参与编译）。教师端已启用托盘和 `tauri-plugin-notification` 并通过同一命令编译；编译后的教师端可执行文件已启动验证主窗口，关闭窗口后进程保持运行（隐藏到托盘）也已验证。尚未在 Tauri 窗口内完成登录、凭据写入、摄像头扫码和 Windows 系统通知的自动化流程验证。
 
-## 5. MySQL 本地建议
+## 5. MySQL 与备份
+
+本地 MySQL 8.4 LTS 可用压缩包运行，不需要管理员安装：
+
+```powershell
+# 解压 mysql-8.4.x-winx64.zip 后初始化并启动（示例端口 3307）
+mysql-8.4.x-winx64\bin\mysqld.exe --initialize-insecure --basedir=... --datadir=...
+mysql-8.4.x-winx64\bin\mysqld.exe --basedir=... --datadir=... --port=3307 --bind-address=127.0.0.1 --mysqlx=0 --console
+```
 
 ```sql
-CREATE DATABASE class_notice CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE class_notice_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER 'app_user'@'127.0.0.1' IDENTIFIED BY '请替换为本地密码';
-GRANT ALL PRIVILEGES ON class_notice.* TO 'app_user'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON class_notice_test.* TO 'app_user'@'127.0.0.1';
 FLUSH PRIVILEGES;
 ```
 
+迁移和服务端测试：
+
+```powershell
+cd server
+$env:DATABASE_URL = "mysql+pymysql://app_user:密码@127.0.0.1:3307/class_notice_test"
+.venv\Scripts\python.exe -m alembic upgrade head
+.venv\Scripts\python.exe -m alembic downgrade base   # 回滚演练
+.venv\Scripts\python.exe -m alembic upgrade head
+
+# 同一套 pytest 在 MySQL 上运行（仅允许测试库）
+$env:CLASS_NOTICE_TEST_MYSQL_URL = $env:DATABASE_URL
+.venv\Scripts\python.exe -m pytest -q
+```
+
+备份与恢复（数据库和附件一起打包，清单含 SHA-256；脚本不会输出密码）：
+
+```powershell
+cd server
+$env:DATABASE_URL = "mysql+pymysql://app_user:密码@127.0.0.1:3307/class_notice_test"
+$env:MYSQLDUMP_BIN = "C:\path\to\mysqldump.exe"   # 生产环境在 PATH 时可省略
+.venv\Scripts\python.exe -m app.cli.backup --output var/backups
+
+# 恢复到显式指定、已存在的空库；--yes 表示明确确认恢复
+$env:MYSQL_BIN = "C:\path\to\mysql.exe"
+.venv\Scripts\python.exe -m app.cli.restore `
+  --backup var\backups\class-notice-YYYYMMDD-HHMMSS `
+  --target-database-url "mysql+pymysql://app_user:密码@127.0.0.1:3307/class_notice_restore" `
+  --attachments-dir var\restored-attachments --force --yes
+```
+
+SQLite 开发库同样支持备份/恢复，目标路径必须显式给出。备份保留周期、异地目标和加密仍为 PENDING（Q08），生产备份不能只放在同一块磁盘。
+
 本地密码不要提交到 Git。生产环境数据库不得直接暴露公网。
+
+## 5.1 端到端测试
+
+```powershell
+cd e2e
+npm install
+npm test
+```
+
+测试运行器会初始化临时 SQLite 数据库、构建并启动教师端/教室端预览和真实 API，然后使用系统 Edge 执行 Playwright 测试。默认占用 8000/5174/5175 端口；运行产物写入 `e2e/.runtime`、`test-results`，不提交 Git。未安装 Edge 时需改用 Playwright Chromium。
 
 ## 6. 当前阶段边界
 
 - 阶段 2 服务端已实现认证、班级、设备绑定、通知生命周期、版本、确认/转告、附件、同步、WebSocket 和审计。
 - 阶段 3 教室端 Web 部分已实现真实配对、凭证、缓存、同步、实时事件、心跳、送达/展示上报和图片查看器；Tauri 壳已编译。
 - 阶段 4 教师端已实现登录、强制改密、会话、通知生命周期、附件、确认/转告、状态读取、首次设备绑定、教师设备授权、模板、托盘和 Windows 系统通知。
+- 阶段 5 已完成 SQLite/MySQL 全量测试（各 38 passed）、MySQL 迁移 up/down/up、数据库+附件备份恢复演练和可重复 Playwright 主链路测试；详见 `docs/PHASE5_TEST_REPORT.md`。
 - 管理 WebUI 登录/管理页面仍未接入；不得把当前静态骨架当作已完成功能。
 - 通知状态读取接口 `GET /api/v1/notifications/{id}/status` 已加入契约并通过测试；契约版本更新为 0.4.0-phase4。
-- 摄像头扫码、托盘隐藏/退出和系统通知需要在目标 Windows 设备上手工验收；浏览器开发模式不能代表生产安全存储。
+- 摄像头扫码、Windows 系统通知、真实教室硬件/校园网络和 HTTPS/WSS 生产部署仍需目标环境验收；浏览器开发模式不能代表生产安全存储。
 - 运行时 WebSocket 依赖 `websockets`，已加入 `server/pyproject.toml` 和 `requirements.lock`。
 - PENDING 参数通过配置或明确未实现返回，不写死：P01 最大有效期、P02 二维码 TTL、P03 WebUI TTL、P04 CSRF/Origin 最终策略、P05 Windows token 轮换、P06 管理员登录策略、P07 多通知图片排队、Q03 紧急提示音、Q06 图片格式等。
