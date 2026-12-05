@@ -8,6 +8,7 @@ from app.models.device import (
     DevicePairingCode,
     DeviceTeacherGrant,
 )
+from app.models.notification import Notification, NotificationRevision
 from app.models.identity import (
     Permission,
     PermissionScope,
@@ -29,6 +30,8 @@ __all__ = [
     "DevicePairingCode",
     "DeviceTeacherGrant",
     "Grade",
+    "Notification",
+    "NotificationRevision",
     "Permission",
     "PermissionScope",
     "Role",

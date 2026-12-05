@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.3.2-phase2.3
+  version: 0.3.3-phase2.4
   description: |
-    V1 阶段 2.3 实现后的 REST 契约。认证、会话、账号、班级范围、设备首次绑定、设备心跳和教师设备授权已落地；通知等模块仍是设计稿。
+    V1 阶段 2.4 实现后的 REST 契约。认证、会话、账号、班级范围、设备绑定、教师设备授权和通知核心生命周期已落地；事件、附件、同步仍是设计稿。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
@@ -850,8 +850,10 @@ paths:
       tags: [Notifications]
       operationId: createNotification
       summary: 创建通知草稿
-      description: 需要发布权限；V1 不启用审核，有发布权限者可直接发布。默认业务有效期普通 24h/重要 72h/紧急 7d；教师可调整，最大期限 PENDING（P01）。
+      description: 需要发布权限；V1 不启用审核，有发布权限者可直接发布。默认业务有效期普通 24h/重要 72h/紧急 7d；自定义有效期在最大期限未配置时返回 503，超过最大期限返回 422。
       x-decision-status: B-P01
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -2070,10 +2072,6 @@ components:
           $ref: '#/components/schemas/NotificationCategory'
         priority:
           $ref: '#/components/schemas/NotificationPriority'
-        publish_at:
-          type: [string, 'null']
-          format: date-time
-          description: 定时发布时间；UTC
         valid_from:
           type: [string, 'null']
           format: date-time
@@ -2082,12 +2080,6 @@ components:
           type: [string, 'null']
           format: date-time
           description: 业务有效期终点；最大期限 PENDING（P01）
-        attachment_ids:
-          type: array
-          items:
-            type: integer
-            format: int64
-          maxItems: 9
     NotificationUpdateRequest:
       type: object
       properties:
@@ -2141,7 +2133,7 @@ components:
         status:
           $ref: '#/components/schemas/NotificationStatus'
         display_duration_seconds:
-          type: [integer, 'null']
+          type: integer
           description: 普通 120、重要 300、紧急 300；紧急不能仅因时间到期结束
         version:
           type: integer
@@ -2150,6 +2142,10 @@ components:
         published_at:
           type: [string, 'null']
           format: date-time
+        scheduled_for:
+          type: [string, 'null']
+          format: date-time
+          description: 未来定时发布时间；status 保持 draft，到期由发布任务切换为 published
         revoked_at:
           type: [string, 'null']
           format: date-time
@@ -2189,7 +2185,7 @@ components:
           $ref: '#/components/schemas/PaginationMeta'
     NotificationRevision:
       type: object
-      required: [id, notification_id, version, title, body, category, priority, created_at]
+      required: [id, notification_id, version, title, body, category, priority, created_by, created_at]
       properties:
         id:
           type: integer
