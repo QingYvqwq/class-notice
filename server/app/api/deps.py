@@ -12,6 +12,7 @@ from app.core.errors import AppError
 from app.db.session import get_db
 from app.models import ClassroomDevice, DeviceCredential, Session, User, UserRole, Role
 from app.services.auth import as_utc, hash_token, utcnow
+from app.realtime.manager import manager
 
 
 @dataclass(frozen=True)
@@ -145,6 +146,14 @@ def get_device_context(
     if device is None or device.status != "active" or device.class_id is None:
         raise AppError("UNAUTHORIZED", "设备不可用", status_code=401)
     credential.last_used_at = now
+    was_online = device.is_online
     device.last_seen_at = now
+    device.is_online = True
     db.commit()
+    if not was_online and device.class_id is not None:
+        manager.broadcast_sync(
+            "device.online",
+            device.class_id,
+            {"device_id": device.id, "class_id": device.class_id},
+        )
     return DeviceContext(device=device, credential=credential)

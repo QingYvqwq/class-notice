@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.3.7-phase2.7
+  version: 0.3.8-phase2.7
   description: |
-    V1 阶段 2.7 实现后的 REST 契约。认证、账号、设备、教师授权、通知生命周期、事件、确认/转告、附件、增量同步、WebSocket 基础广播和审计查询已落地。
+    V1 阶段 2.7 收口后的 REST 契约。认证、账号、设备、教师授权、通知生命周期、事件、确认/转告、附件、增量同步、WebSocket 广播、设备在线状态和审计查询已落地。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
@@ -1206,6 +1206,30 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /device/attachments/{attachment_id}/content:
+    get:
+      tags: [Attachments, Devices]
+      operationId: deviceDownloadAttachment
+      summary: 教室设备下载当前班级附件
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/AttachmentId'
+      responses:
+        '200':
+          description: 文件内容
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /sync/active:
     get:
       tags: [Sync]
@@ -1924,6 +1948,9 @@ components:
         last_seen_at:
           type: [string, 'null']
           format: date-time
+        is_online:
+          type: boolean
+          description: 服务端在线判定结果；60 秒阈值、丢失 3 次
         created_at:
           type: string
           format: date-time

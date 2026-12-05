@@ -98,7 +98,7 @@ PAIRING_CODE_TTL_SECONDS=600
 - 通知发布/修改/撤销、设备送达/展示、确认和转告会写入同步变更并广播。
 - `GET /api/v1/admin/audit-logs`：系统管理员查询审计日志。
 
-定时发布仍需要运行 `python -m app.cli.publish_due` 或后续后台任务；WebSocket 断线补偿应以 HTTP 同步为准。
+非测试环境会启动进程内后台调度：周期检查定时发布和设备离线；也可手动运行 `python -m app.cli.publish_due`。WebSocket 断线补偿仍以 HTTP 同步为准。
 
 ### 图片附件
 
@@ -109,7 +109,7 @@ PAIRING_CODE_TTL_SECONDS=600
 - 随机存储文件名，附件目录与代码目录分离；数据库只保存元数据和存储标识。
 - `GET /api/v1/attachments/{id}`：元数据。
 - `GET /api/v1/attachments/{id}/content`：授权下载。
-- 附件关联通知版本；只能向当前版本上传。
+- 附件关联通知版本；只能向当前版本上传；同步通知响应包含当前版本附件元数据，设备可通过 `/api/v1/device/attachments/{id}/content` 下载。
 - 已发布通知的附件随历史保留。
 
 图片格式白名单仍为 PENDING（Q06），当前默认 JPEG/PNG/WebP 仅为实现默认，不是最终产品决定。当前校验是签名/尺寸级校验，完整解码和恶意图片扫描仍需在格式策略确认后加强。

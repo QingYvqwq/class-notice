@@ -304,6 +304,7 @@ def revoke_device(db: DbSession, *, device: ClassroomDevice, actor: User) -> Dev
     device.class_id = None
     device.revoked_at = now
     device.revoked_by = actor.id
+    device.is_online = False
     db.execute(
         update(DeviceCredential)
         .where(DeviceCredential.device_id == device.id, DeviceCredential.status == "active")
@@ -352,6 +353,7 @@ def create_repair_enrollment(
     device.class_id = None
     device.revoked_at = now
     device.revoked_by = actor.id
+    device.is_online = False
     db.execute(
         update(DeviceCredential)
         .where(DeviceCredential.device_id == device.id, DeviceCredential.status == "active")
