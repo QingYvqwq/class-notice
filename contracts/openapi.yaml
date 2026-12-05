@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.3.0-phase2.1
+  version: 0.3.1-phase2.2
   description: |
-    V1 阶段 2.1 实现后的 REST 契约。认证、会话和账号管理已落地；其余模块仍是设计稿。
+    V1 阶段 2.2 实现后的 REST 契约。认证、会话、账号、班级范围和设备首次绑定已落地；其余模块仍是设计稿。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
@@ -441,6 +441,36 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/classes/{class_id}:
+    patch:
+      tags: [Classes, Admin]
+      operationId: assignClassHomeroom
+      summary: 管理员调整班级当前班主任
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassUpdateRequest'
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Class'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /classes:
     get:
       tags: [Classes]
@@ -1757,6 +1787,13 @@ components:
             $ref: '#/components/schemas/Teacher'
         page:
           $ref: '#/components/schemas/PaginationMeta'
+    ClassUpdateRequest:
+      type: object
+      properties:
+        homeroom_teacher_id:
+          type: [integer, 'null']
+          format: int64
+          description: 设为 null 可清除当前班主任
     Class:
       type: object
       required: [id, school_id, grade_id, name, status]

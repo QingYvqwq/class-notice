@@ -3,8 +3,11 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.admin_classes import router as admin_classes_router
 from app.api.admin_users import router as admin_users_router
 from app.api.auth import router as auth_router
+from app.api.classes import router as classes_router
+from app.api.devices import router as devices_router
 from app.api.health import router as health_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -36,6 +39,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(admin_users_router)
+    app.include_router(admin_classes_router)
+    app.include_router(classes_router)
+    app.include_router(devices_router)
     return app
 
 

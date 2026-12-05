@@ -61,6 +61,26 @@ WEB_ADMIN_SESSION_TTL_MINUTES=60
 
 Cookie 会话的变更请求需要把 `cn_csrf` Cookie 的值放入 `X-CSRF-Token` 请求头；Bearer 会话不需要。
 
+### 班级与设备基础
+
+已实现：
+
+- `GET /api/v1/classes`、`GET /api/v1/classes/{id}`：按有效范围过滤班级。
+- `PATCH /api/v1/admin/classes/{id}`：系统管理员分配/更换当前班主任。
+- `POST /api/v1/device-enrollments`：未绑定设备创建一次性配对会话。
+- `GET /api/v1/device-enrollments/{id}`：设备用 `X-Enrollment-Secret` 查询配对状态。
+- `POST /api/v1/device-enrollments/{id}/bind`：当前班主任首次绑定。
+- `GET /api/v1/devices`、`GET /api/v1/devices/{id}`：按班级范围查看设备。
+- `POST /api/v1/devices/{id}/revoke`、`POST /api/v1/devices/{id}/re-pair`：系统管理员撤销/重新配对。
+
+配对码具体 TTL 仍为 PENDING（P02）。未配置 `PAIRING_CODE_TTL_SECONDS` 时 enrollment 返回 503；本地测试可在 `server/.env` 临时设置：
+
+```text
+PAIRING_CODE_TTL_SECONDS=600
+```
+
+设备的 enrollment secret 会作为后续设备凭证的安全摘要保存；服务端不保存明文。任课教师授权、设备认证和心跳在下一子阶段接入。
+
 ### 首次管理员初始化
 
 必须在服务器本机执行，不提供公网初始化接口。交互式输入密码，不写入日志：
