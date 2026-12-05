@@ -85,6 +85,22 @@ PAIRING_CODE_TTL_SECONDS=600
 
 设备的 enrollment secret 在绑定时作为设备 Bearer 凭证使用；服务端只保存其摘要，不保存明文。教师授权持续到管理员撤权或账号停用，不设自动到期。
 
+### 图片附件
+
+已实现：
+
+- `POST /api/v1/attachments`（multipart）：最多 9 张/通知，单文件 ≤50 MB，总量 ≤100 MB。
+- 服务端读取实际内容，校验 PNG/JPEG/WebP 签名和基本尺寸，不信任扩展名或客户端 MIME。
+- 随机存储文件名，附件目录与代码目录分离；数据库只保存元数据和存储标识。
+- `GET /api/v1/attachments/{id}`：元数据。
+- `GET /api/v1/attachments/{id}/content`：授权下载。
+- 附件关联通知版本；只能向当前版本上传。
+- 已发布通知的附件随历史保留。
+
+图片格式白名单仍为 PENDING（Q06），当前默认 JPEG/PNG/WebP 仅为实现默认，不是最终产品决定。当前校验是签名/尺寸级校验，完整解码和恶意图片扫描仍需在格式策略确认后加强。
+
+本地默认存储目录为 `server/var/attachments`，生产必须配置到代码目录之外。
+
 ### 通知事件
 
 已实现：

@@ -1,5 +1,6 @@
 """Import all models so Alembic sees complete metadata."""
 
+from app.models.attachment import NotificationAttachment
 from app.models.audit import AuditLog
 from app.models.device import (
     ClassroomDevice,
@@ -37,6 +38,7 @@ __all__ = [
     "DeviceTeacherGrant",
     "Grade",
     "Notification",
+    "NotificationAttachment",
     "NotificationAcknowledgement",
     "NotificationEvent",
     "NotificationForward",

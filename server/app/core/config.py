@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     session_cookie_name: str = "cn_session"
     csrf_cookie_name: str = "cn_csrf"
 
+    attachment_storage_dir: str = "var/attachments"
+    attachment_max_files: int = Field(default=9, ge=1)
+    attachment_max_file_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
+    attachment_max_total_bytes: int = Field(default=100 * 1024 * 1024, ge=1)
+    attachment_allowed_formats: str = "JPEG,PNG,WEBP"
+
     # Confirmed heartbeat/offline policy.
     heartbeat_interval_seconds: int = Field(default=20, ge=1)
     offline_after_seconds: int = Field(default=60, ge=1)
