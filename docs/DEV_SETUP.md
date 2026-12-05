@@ -13,7 +13,7 @@
   - Visual Studio Build Tools，包含 MSVC 和 Windows SDK
   - Tauri 2 CLI 已作为各桌面端 devDependency
 
-当前开发机情况：WebView2 已安装，但 rustc、Cargo 和 MSVC Build Tools 未安装，因此 Tauri 桌面壳尚未编译验证；Web 前端部分已通过 Vite 构建。
+当前开发机情况：WebView2、Rust stable、MSVC Build Tools 2022 和 Windows SDK 已安装；教室端和教师端 Tauri 壳均已通过 `tauri build --no-bundle` 编译，并可启动主窗口。
 
 ## 2. 服务端
 
@@ -254,16 +254,43 @@ npm run build
 
 测试覆盖通知有效期/主展示区排序、时间解析、重连退避和缓存损坏恢复；WebSocket、离线缓存、实时推送、确认结束展示、设备撤权与重新配对已使用真实服务端和 Edge 无头浏览器做过联调验证。
 
-### 教师端
+### 教师端（阶段 4 Web 核心）
 
 ```powershell
 cd teacher-desktop
 npm install
+Copy-Item .env.example .env
 npm run dev
+```
+
+默认开发地址：`http://127.0.0.1:5174`。服务端 `CORS_ORIGINS` 必须包含该地址和 Tauri WebView origin。
+
+已实现：
+
+- 登录、首次登录强制改密、会话恢复、注销。
+- Tauri 使用 Windows 凭据管理器保存桌面会话；浏览器开发模式回退 `localStorage` 并在界面标注非生产。
+- 多会话查看与撤销、账号内修改密码。
+- 按权限范围读取班级与通知列表，按状态/优先级筛选。
+- 新建草稿、修改（版本递增）、立即发布、定时发布、撤销、版本历史。
+- 图片上传（客户端预检 9 张/50 MB/100 MB，服务端最终校验）与应用内查看器。
+- 通知确认、首次确认者转告、按班级范围的 WebSocket 实时刷新与本次运行活动记录。
+- 加载、空、错误、无班级范围、会话失效状态。
+
+检查：
+
+```powershell
+npm run typecheck
+npm test
 npm run build
 ```
 
-教师端目前仍是阶段 1 静态骨架，业务接入属于后续阶段。
+测试覆盖时间解析、权限判断、附件预检、排序与重连退避；登录、强制改密、会话恢复、草稿、附件、发布、确认、转告、版本历史、撤销和会话面板已使用真实服务端与 Edge 无头浏览器联调。
+
+当前限制：
+
+- 服务端尚无“送达/展示/确认/转告历史”读取 API。教师端只能显示通知聚合状态和本次运行收到的 WebSocket 事件；应用重启前的状态明细无法展示。新增读取接口必须先更新契约并获得确认。
+- 设备扫码授权、通知模板、托盘和系统通知尚未实现。
+- 自定义有效期最大期限仍为 PENDING（P01），界面不提供自定义有效期。
 
 ### Tauri 桌面壳
 
@@ -272,13 +299,13 @@ npm run tauri dev
 npm run tauri build
 ```
 
-首次运行前需要安装 Rust 和 MSVC Build Tools；当前环境尚未满足，因此上述两条命令未执行，教室端 Rust 代码（`keyring` 与 `tauri-plugin-sql`）也尚未编译验证。安装完成后先运行：
+当前环境已安装 WebView2、Rust stable、MSVC Build Tools 2022 和 Windows SDK。可用以下命令复查：
 
 ```powershell
 npm run tauri -- info
 ```
 
-确认 WebView2、Rust、Cargo 和 MSVC 均为可用状态。
+教室端已通过 `tauri build --no-bundle` 编译（Windows 凭据管理器与 SQLite 插件均参与编译）。教师端也已通过同一命令编译，两个可执行文件均启动验证过主窗口。尚未在 Tauri 窗口内完成登录与凭据写入的自动化流程验证。
 
 ## 5. MySQL 本地建议
 
@@ -294,8 +321,10 @@ FLUSH PRIVILEGES;
 ## 6. 当前阶段边界
 
 - 阶段 2 服务端已实现认证、班级、设备绑定、通知生命周期、版本、确认/转告、附件、同步、WebSocket 和审计。
-- 阶段 3 教室端 Web 部分已实现真实配对、凭证、缓存、同步、实时事件、心跳、送达/展示上报和图片查看器。
-- 教师端业务界面和管理 WebUI 登录/管理页面仍未接入；不得把当前静态骨架当作已完成功能。
-- Tauri 桌面壳未编译验证；浏览器开发模式不能代表生产安全存储。
+- 阶段 3 教室端 Web 部分已实现真实配对、凭证、缓存、同步、实时事件、心跳、送达/展示上报和图片查看器；Tauri 壳已编译。
+- 阶段 4 教师端 Web 核心已实现登录、强制改密、会话、通知生命周期、附件、确认/转告和实时刷新；托盘、系统通知、模板和设备扫码授权仍待后续子阶段。
+- 管理 WebUI 登录/管理页面仍未接入；不得把当前静态骨架当作已完成功能。
+- 教师端送达/展示/确认/转告历史读取 API 尚缺，必须先更新契约再实现。
+- 浏览器开发模式不能代表生产安全存储，Windows 凭据管理器的实际登录流程仍需在编译后的 Tauri 窗口内验证。
 - 运行时 WebSocket 依赖 `websockets`，已加入 `server/pyproject.toml` 和 `requirements.lock`。
 - PENDING 参数通过配置或明确未实现返回，不写死：P01 最大有效期、P02 二维码 TTL、P03 WebUI TTL、P04 CSRF/Origin 最终策略、P05 Windows token 轮换、P06 管理员登录策略、P07 多通知图片排队、Q03 紧急提示音、Q06 图片格式等。
