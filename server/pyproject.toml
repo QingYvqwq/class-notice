@@ -17,6 +17,7 @@ dependencies = [
   "pymysql>=1.1,<2",
   "argon2-cffi>=23.1,<26",
   "python-multipart>=0.0.9,<1",
+  "websockets>=12,<16",
 ]
 
 [project.optional-dependencies]
