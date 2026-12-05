@@ -10,7 +10,12 @@ SERVER_ROOT = Path(__file__).resolve().parents[1]
 TEST_DB = SERVER_ROOT / "test_class_notice.db"
 
 os.environ["APP_ENV"] = "test"
-os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
+# Opt-in MySQL test run:
+# CLASS_NOTICE_TEST_MYSQL_URL=mysql+pymysql://... pytest
+os.environ["DATABASE_URL"] = os.environ.get(
+    "CLASS_NOTICE_TEST_MYSQL_URL",
+    f"sqlite:///{TEST_DB.as_posix()}",
+)
 os.environ["LOG_LEVEL"] = "WARNING"
 # Test-only policy value. The real WebUI admin TTL is still PENDING (P03).
 os.environ["WEB_ADMIN_SESSION_TTL_MINUTES"] = "60"
