@@ -1,0 +1,153 @@
+# 本地开发环境
+
+本文件说明阶段 1 的工程骨架如何启动、迁移和测试。当前没有业务功能，页面和接口只展示真实状态，不模拟业务数据。
+
+## 1. 前置条件
+
+- Python 3.12 或更高版本。本仓库当前使用 Python 3.14 验证。
+- Node.js 20 或更高版本；当前使用 Node 24。
+- MySQL 8（开发和生产数据库）。
+- WebView2 Runtime（Windows 10/11 通常已安装）。
+- 编译 Tauri 桌面端还需要：
+  - Rust 稳定工具链（rustup）
+  - Visual Studio Build Tools，包含 MSVC 和 Windows SDK
+  - Tauri 2 CLI 已作为各桌面端 devDependency
+
+当前开发机情况：WebView2 已安装，但 rustc、Cargo 和 MSVC Build Tools 未安装，因此 Tauri 桌面壳尚未编译验证；Web 前端部分已通过 Vite 构建。
+
+## 2. 服务端
+
+```powershell
+cd server
+py -3.14 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.lock
+.venv\Scripts\python.exe -m pip install -e . --no-deps
+Copy-Item ..\.env.example .env
+# 编辑 .env，填入本地 MySQL 连接
+.venv\Scripts\alembic.exe upgrade head
+.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+健康检查：
+
+- `GET http://127.0.0.1:8000/health/live`
+- `GET http://127.0.0.1:8000/health/ready`
+
+依赖变更后更新锁文件：
+
+```powershell
+.venv\Scripts\python.exe -m pip freeze --exclude-editable > requirements.lock
+```
+
+### 首次管理员初始化
+
+必须在服务器本机执行，不提供公网初始化接口。交互式输入密码，不写入日志：
+
+```powershell
+cd server
+.venv\Scripts\python.exe -m app.cli.bootstrap_admin
+```
+
+非交互本地测试可使用环境变量，但不要把真实密码写入仓库或 shell 历史：
+
+```powershell
+$env:BOOTSTRAP_ADMIN_PASSWORD = "仅本地测试密码"
+.venv\Scripts\python.exe -m app.cli.bootstrap_admin --username admin
+Remove-Item Env:\BOOTSTRAP_ADMIN_PASSWORD
+```
+
+初始化完成后会创建系统管理员、基础角色、试点学校/年级/班级、审计记录和 `bootstrap_completed` 标记；重复执行会被拒绝。
+
+### 测试
+
+```powershell
+cd server
+.venv\Scripts\python.exe -m pytest
+```
+
+测试使用 SQLite 临时数据库，不读取生产 MySQL。生产数据库迁移仍按 MySQL 目标维护。
+
+### PENDING 参数
+
+`server/app/core/config.py` 为以下参数保留了可选配置项，未配置时为 `None`：
+
+- `WEB_ADMIN_SESSION_TTL_MINUTES`
+- `WEB_ADMIN_IDLE_TIMEOUT_MINUTES`
+- `WINDOWS_SESSION_TTL_MINUTES`
+- `DEVICE_CREDENTIAL_TTL_MINUTES`
+- `PAIRING_CODE_TTL_SECONDS`
+- `MAX_NOTIFICATION_VALIDITY_HOURS`
+
+这些参数未确认前不得写死。心跳 20 秒、离线 60 秒、丢失 3 次已确认，可直接使用。
+
+## 3. 管理 WebUI
+
+```powershell
+cd admin-web
+npm install
+npm run dev
+```
+
+默认开发地址：`http://127.0.0.1:5173`。Vite 代理把 `/health` 和 `/api` 转发到 `http://127.0.0.1:8000`。
+
+构建检查：
+
+```powershell
+npm run build
+```
+
+当前登录页只展示真实服务端健康状态；登录、账号和权限在阶段 2 接入，不提供模拟成功。
+
+## 4. 教师端与教室端
+
+Web 前端开发：
+
+```powershell
+cd teacher-desktop
+npm install
+npm run dev
+
+cd ..\classroom-desktop
+npm install
+npm run dev
+```
+
+构建检查：
+
+```powershell
+npm run build
+```
+
+Tauri 桌面壳：
+
+```powershell
+npm run tauri dev
+npm run tauri build
+```
+
+首次运行前需要安装 Rust 和 MSVC Build Tools；当前环境尚未满足，因此上述两条命令未执行。安装完成后先运行：
+
+```powershell
+npm run tauri -- info
+```
+
+确认 WebView2、Rust、Cargo 和 MSVC 均为可用状态。
+
+## 5. MySQL 本地建议
+
+```sql
+CREATE DATABASE class_notice CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'app_user'@'127.0.0.1' IDENTIFIED BY '请替换为本地密码';
+GRANT ALL PRIVILEGES ON class_notice.* TO 'app_user'@'127.0.0.1';
+FLUSH PRIVILEGES;
+```
+
+本地密码不要提交到 Git。生产环境数据库不得直接暴露公网。
+
+## 6. 当前阶段边界
+
+- 不实现登录、通知、设备绑定、WebSocket 和业务同步。
+- 不模拟登录成功、通知列表或设备状态。
+- 页面显示的服务端状态来自真实 `/health/ready`。
+- 业务模块按 `docs/IMPLEMENTATION_PLAN.md` 的阶段 2～4 接入。
+- PENDING 参数通过配置或明确未实现返回，不写死。
