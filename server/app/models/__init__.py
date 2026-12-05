@@ -6,6 +6,7 @@ from app.models.identity import (
     PermissionScope,
     Role,
     RolePermission,
+    Session,
     User,
     UserRole,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "Role",
     "RolePermission",
     "School",
+    "Session",
     "SystemSetting",
     "User",
     "UserRole",

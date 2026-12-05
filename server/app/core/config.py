@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_display_name: str = "系统管理员"
 
+    # Login rate limiting. Exact security policy is still PENDING (P06);
+    # these are implementation defaults and are configurable.
+    login_rate_limit_attempts: int = Field(default=5, ge=1)
+    login_rate_limit_window_seconds: int = Field(default=300, ge=1)
+    session_cookie_name: str = "cn_session"
+    csrf_cookie_name: str = "cn_csrf"
+
     # Confirmed heartbeat/offline policy.
     heartbeat_interval_seconds: int = Field(default=20, ge=1)
     offline_after_seconds: int = Field(default=60, ge=1)
