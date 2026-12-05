@@ -1,28 +1,29 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.1.0-architecture-draft
+  version: 0.2.0-phase0
   description: |
-    V1 架构阶段 REST 契约草案。
+    V1 阶段 0 审计后的 REST 契约。
 
-    本文件不是最终冻结契约。每个 operation 使用 x-decision-status 标记：
-    - A：已有明确业务规则支持，可作为冻结基础。
-    - B：候选设计，需产品/架构确认后才能冻结。
-    - C：依赖 Q16、Q17、Q09、Q11 等未决问题，必须等待决策。
+    每个 operation 使用 x-decision-status 标记：
+    - A / CONFIRMED：业务规则已确认，可作为冻结基础。
+    - B / PROPOSED：候选设计或缺少非阻塞参数，需确认后才能冻结。
+    - C / PENDING：依赖未决参数，不得按最终行为实现。
 
-    关键未决边界：
-    - Q01：通知业务有效期字段值未定；2/5 分钟是展示时长，不是默认有效期。
-    - Q07：图片查看器交互未定；API 只负责附件元数据和内容。
-    - Q09：部分权限管理边界未定。
-    - Q11：任课教师设备授权能力/有效期/撤销未定。
-    - Q16：心跳间隔、容错窗口和重连退避未定；60 秒仅为服务端离线判定阈值。
-    - Q17：通知修改/撤销对已送达通知的同步、重新展示、确认/转告保留和版本关联未定。
+    已确认边界：
+    - 展示时长 2/5/5 分钟；业务有效期默认 24h/72h/7d；最大有效期 PENDING。
+    - 通知版本：首次发布 1，每次修改递增；事件、确认、转告关联版本；旧版本确认不自动成为新版本确认。
+    - 任课教师设备授权：查看/确认/转告；持续到撤权/账号停用；不含设备管理。
+    - 心跳：20 秒间隔；60 秒离线阈值；丢失 3 次；退避 2/4/8/16/30 秒。
+    - 认证：服务端不透明会话；WebUI HttpOnly+Secure Cookie；桌面 Bearer；具体 TTL/CSRF 参数 PENDING。
+    - 附件：本地文件系统 + 数据库元数据；9 张/50 MB/100 MB；图片查看器交互大部分已确认。
 
-    认证方案为架构推荐（服务端不透明会话），最终参数待确认；HTTPS 仅保护传输，不替代认证与授权。
+    仍 PENDING：最大有效期、二维码 TTL、WebUI 管理员会话 TTL/空闲超时、SameSite/CSRF、Windows token 轮换、管理员登录策略、图片格式、多通知图片排队、剩余管理员权限、备份参数。
+    HTTPS 仅保护传输，不替代认证与授权。
   x-contract-classification:
-    A: 已有明确业务规则支持
-    B: 候选设计，需确认
-    C: 依赖未决问题，必须等待
+    A: CONFIRMED
+    B: PROPOSED
+    C: PENDING/BLOCKED
   x-related-documents:
     - docs/ERD.md
     - docs/DECISIONS.md
@@ -31,24 +32,31 @@ servers:
   - url: https://api.example.invalid/api/v1
     description: 占位地址；部署时替换
 x-field-decision-map:
-  B:
-    - Notification.valid_from / valid_until — Q01，业务有效期默认值未定
-    - NotificationCreateRequest.publish_at / valid_from / valid_until — 定时与有效期语义待确认
-    - CreateTeacherRequest.initial_password / must_change_password — 密码策略与交付方式待确认
-    - DeviceTeacherGrantRequest.expires_at — Q11
-    - DeviceEnrollmentSession.expires_at — Q11
-    - AttachmentUploadRequest.revision_id — Q17 候选
-  C:
-    - Notification.revision_id — Q17，通知版本关联未定
-    - NotificationEvent.revision_id — Q17，事件与版本关联未定
-    - Attachment.revision_id — Q17
-    - SyncChange.revision_id / payload — Q17，修改/撤销同步语义未定
-    - HeartbeatRequest.client_time / network_state — Q16，心跳参数未定
-  A:
-    - Notification 基本 id/title/body/category/priority/status
-    - Attachment 9 张 / 50 MB / 100 MB 限制
-    - acknowledgement 首次确认结构
+  A / CONFIRMED:
+    - Notification.version / current_version — 版本 1，每次修改递增
+    - NotificationEvent.notification_version / Acknowledgement.notification_version / Forward.notification_version — 事件与版本关联
+    - Notification.valid_from / valid_until — 默认 24h/72h/7d；最大期限 PENDING
+    - DeviceTeacherGrant.capabilities — 查看/确认/转告；不含设备管理
+    - Heartbeat interval 20s / offline 60s / missed 3 / backoff 2/4/8/16/30 — 已确认
+    - Attachment 9 张 / 50 MB / 100 MB；本地文件系统 + 元数据
+    - acknowledgement 按版本首次确认结构
     - scope_type 全局/学校/年级/班级
+  B / PROPOSED:
+    - Notification.valid_until 最大值 — 最大有效期 P01
+    - CreateTeacherRequest.initial_password / must_change_password — 密码策略细节
+    - DeviceEnrollmentSession.expires_at — 二维码 TTL P02
+    - Attachment content_type — 图片格式白名单 Q06
+    - SessionInfo.expires_at / idle_expires_at — WebUI 管理员 TTL/空闲 P03
+    - Admin API 权限范围 — Q09
+  C / PENDING:
+    - WebUI 系统管理员会话 TTL — P03
+    - Cookie SameSite/CSRF/Origin — P04
+    - Windows 永久会话 token 轮换/撤销 — P05
+    - 管理员登录安全策略 — P06
+    - 多通知图片查看器排队 — P07
+    - 备份保留/异地/加密 — Q08
+    - 紧急提示音 — Q03
+    - 上课/下课展示时段 — Q15
 tags:
   - name: Auth
     description: 登录、会话与密码
@@ -499,9 +507,9 @@ paths:
       tags: [Devices]
       operationId: createDeviceEnrollment
       summary: 未绑定设备创建一次性配对会话
-      description: 公开但必须限流和防枚举；二维码只包含一次性配对信息，不包含长期设备密钥。配对码有效期待 Q11/安全评估。
+      description: 公开但必须限流和防枚举；二维码只包含一次性配对信息，不包含长期设备密钥。配对码短时有效，具体 TTL PENDING（P02）。
       security: []
-      x-decision-status: B-Q11
+      x-decision-status: B-P02
       requestBody:
         required: true
         content:
@@ -524,9 +532,9 @@ paths:
       tags: [Devices]
       operationId: getDeviceEnrollment
       summary: 设备查询配对会话状态
-      description: 设备使用创建会话时持有的 enrollment secret 查询；配对完成后可一次性取得设备凭证。具体交付方式待确认。
+      description: 设备使用创建会话时持有的 enrollment secret 查询；配对完成后可一次性取得设备凭证。
       security: []
-      x-decision-status: B-Q11
+      x-decision-status: B-P02
       parameters:
         - $ref: '#/components/parameters/EnrollmentId'
         - $ref: '#/components/parameters/EnrollmentSecret'
@@ -552,8 +560,8 @@ paths:
       tags: [Devices]
       operationId: bindDevice
       summary: 班主任首次绑定设备
-      description: Q11 仍待确认班主任更换、任课教师授权边界和配对码细节；本端点暂不冻结授权语义。
-      x-decision-status: B-Q11
+      description: 只有班主任可以首次绑定；一台设备只能绑定一个班级；绑定更换由管理员调整。旧设备凭证失效并重新配对。
+      x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/EnrollmentId'
       requestBody:
@@ -581,9 +589,9 @@ paths:
     post:
       tags: [Devices]
       operationId: grantTeacherDeviceAccess
-      summary: 任课教师扫码授权（候选）
-      description: Q11 未确认授权能力、有效期、撤销机制和班主任更换处理；仅作为候选契约，不得据此冻结客户端行为。
-      x-decision-status: B-Q11
+      summary: 任课教师扫码授权
+      description: 任课教师获得本班通知查看、确认、转告权限；持续有效至管理员撤权或账号停用；不含设备管理。
+      x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/EnrollmentId'
       requestBody:
@@ -610,8 +618,8 @@ paths:
       tags: [Devices]
       operationId: revokeDevice
       summary: 注销设备并撤销凭证
-      description: 可操作角色和审计要求受 Q09/Q10 约束；注销后必须重新配对。
-      x-decision-status: B-Q10
+      description: 注销后旧设备凭证立即失效，必须重新配对；可操作角色和审计要求受 Q09 约束。
+      x-decision-status: B-Q09
       parameters:
         - $ref: '#/components/parameters/DeviceId'
       requestBody:
@@ -642,8 +650,8 @@ paths:
       tags: [Devices]
       operationId: rePairDevice
       summary: 设备重新配对（候选）
-      description: 旧凭证撤销、历史通知迁移和操作权限待 Q10/Q11；本端点不冻结具体行为。
-      x-decision-status: C-Q10
+      description: 旧设备凭证立即失效并重新配对；新设备从服务端同步本班历史。操作权限仍受 Q09 约束。
+      x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/DeviceId'
       responses:
@@ -664,10 +672,10 @@ paths:
       tags: [Devices]
       operationId: deviceHeartbeat
       summary: 设备心跳
-      description: Q16 未确定心跳间隔、容错窗口、丢失次数和重连退避；本端点不固定这些参数。60 秒是服务端离线判定阈值，不是心跳间隔。
+      description: 心跳间隔 20 秒；服务端连续 60 秒无有效在线判定离线；丢失 3 次按离线；60 秒为最终判定条件。客户端重连退避 2/4/8/16/30 秒，之后 30 秒。
       security:
         - deviceBearerAuth: []
-      x-decision-status: B-Q16
+      x-decision-status: A
       requestBody:
         required: false
         content:
@@ -724,8 +732,8 @@ paths:
       tags: [Notifications]
       operationId: createNotification
       summary: 创建通知草稿
-      description: 需要发布权限；V1 不启用审核，有发布权限者可直接发布。有效期字段（valid_from/valid_until）为 B/Q01 候选。
-      x-decision-status: B-Q01
+      description: 需要发布权限；V1 不启用审核，有发布权限者可直接发布。默认业务有效期普通 24h/重要 72h/紧急 7d；教师可调整，最大期限 PENDING（P01）。
+      x-decision-status: B-P01
       requestBody:
         required: true
         content:
@@ -769,9 +777,9 @@ paths:
     patch:
       tags: [Notifications]
       operationId: updateNotification
-      summary: 修改通知（候选）
-      description: 发布后修改必须保留 revision；但修改已送达/已展示/已确认/已转告通知的同步、重新展示、确认/转告保留和版本关联待 Q17，不得按本接口冻结最终行为。
-      x-decision-status: C-Q17
+      summary: 修改通知
+      description: 修改必须递增通知版本，保存修改前后内容、修改人、修改时间；教室端收到更新后刷新当前展示；旧版本确认不自动成为新版本确认。
+      x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/NotificationId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -783,7 +791,7 @@ paths:
               $ref: '#/components/schemas/NotificationUpdateRequest'
       responses:
         '200':
-          description: 已修改并生成修改记录（具体同步语义待 Q17）
+          description: 已修改并生成新版本和修改记录
           content:
             application/json:
               schema:
@@ -834,8 +842,8 @@ paths:
       tags: [Notifications]
       operationId: revokeNotification
       summary: 撤销通知
-      description: 服务端必须按系统/学校/年级/班级范围和通知归属校验。通知历史永久保留；撤销后教室端当前展示变化和离线补偿待 Q17；权限本身已确认。
-      x-decision-status: C-Q17
+      description: 服务端必须按系统/学校/年级/班级范围和通知归属校验。撤销后教室端停止展示但保留历史；已产生的确认和转告事件不删除；离线设备恢复后按服务端同步。
+      x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/NotificationId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -847,7 +855,7 @@ paths:
               $ref: '#/components/schemas/RevokeRequest'
       responses:
         '200':
-          description: 已撤销（展示同步语义待 Q17）
+          description: 已撤销；教室端停止展示，历史保留
           content:
             application/json:
               schema:
@@ -888,7 +896,7 @@ paths:
       tags: [Events]
       operationId: acknowledgeNotification
       summary: 教师确认通知
-      description: 服务端只记录首次确认者和首次确认时间；并发下只有一次成功。确认不代表学生已阅读。
+      description: 任意有查看权限的教师可确认；服务端按通知版本记录首次确认者和确认时间；同一版本并发下只有一次成功；确认不代表学生已阅读。
       x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/NotificationId'
@@ -917,7 +925,7 @@ paths:
       tags: [Events]
       operationId: forwardNotification
       summary: 首次确认者转告通知
-      description: 只有首次确认者可以转告；是否允许多次转告未在 PRD 明确，服务端以幂等键防重复提交。
+      description: 只有该版本首次确认者可以转告；转告关联当时通知版本；服务端以幂等键防重复提交。
       x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/NotificationId'
@@ -948,10 +956,10 @@ paths:
       tags: [Events]
       operationId: reportDeviceEvent
       summary: 设备上报送达/展示事件
-      description: 仅设备身份可上报；离线客户端不得伪造事件。事件与通知版本的关联待 Q17，不冻结 revision 语义。
+      description: 仅设备身份可上报；离线客户端不得伪造事件。上报事件必须关联设备收到的通知版本。
       security:
         - deviceBearerAuth: []
-      x-decision-status: C-Q17
+      x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/NotificationId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1088,10 +1096,10 @@ paths:
       tags: [Sync]
       operationId: syncNotificationHistory
       summary: 获取历史通知
-      description: 设备身份调用；通知历史永久保留；Q17 仍未决定修改/撤销后当前展示和同步语义。
+      description: 设备身份调用；通知历史永久保留；修改/撤销按通知版本同步，撤销后停止展示。
       security:
         - deviceBearerAuth: []
-      x-decision-status: B-Q17
+      x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -1111,10 +1119,10 @@ paths:
       tags: [Sync]
       operationId: syncChanges
       summary: 获取增量变更
-      description: 使用服务端单调游标；WebSocket 丢消息后以此补偿。修改/撤销事件和版本关联待 Q17，本端点的变更 payload 语义不得提前冻结。
+      description: 使用服务端单调游标；WebSocket 丢消息后以此补偿。修改/撤销变更携带通知版本；客户端按版本刷新或停止展示。
       security:
         - deviceBearerAuth: []
-      x-decision-status: C-Q17
+      x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/SinceCursor'
         - $ref: '#/components/parameters/Limit'
@@ -1470,14 +1478,18 @@ components:
           $ref: '#/components/schemas/SessionInfo'
         access_token:
           type: [string, 'null']
-          description: B/Q13：桌面端 Bearer token；WebUI 可仅使用 HttpOnly Cookie，最终形态待确认
+          description: 桌面端 Bearer Session Token；WebUI 使用 HttpOnly Cookie 时可省略。TTL/CSRF 参数 PENDING（P03/P04）
     SessionInfo:
       type: object
-      required: [id, created_at, expires_at]
+      required: [id, created_at, client_type]
+      description: WebUI 系统管理员会话有期限；其他账号不自动到期，但可撤销。TTL/空闲超时 PENDING（P03）。
       properties:
         id:
           type: integer
           format: int64
+        client_type:
+          type: string
+          enum: [web_admin, desktop_teacher]
         created_at:
           type: string
           format: date-time
@@ -1485,8 +1497,13 @@ components:
           type: [string, 'null']
           format: date-time
         expires_at:
-          type: string
+          type: [string, 'null']
           format: date-time
+          description: WebUI 系统管理员有期限；其他账号为 null（不自动到期）
+        idle_expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: WebUI 空闲超时 PENDING（P03）
         ip:
           type: [string, 'null']
         user_agent:
@@ -1696,6 +1713,10 @@ components:
         grade_id:
           type: integer
           format: int64
+        homeroom_teacher_id:
+          type: [integer, 'null']
+          format: int64
+          description: 当前班主任；由管理员调整
         name:
           type: string
         status:
@@ -1780,6 +1801,7 @@ components:
         expires_at:
           type: string
           format: date-time
+          description: 短时有效；具体 TTL PENDING（P02）
         status:
           type: string
           enum: [pending, bound, expired, revoked]
@@ -1820,13 +1842,9 @@ components:
         teacher_user_id:
           type: integer
           format: int64
-        expires_at:
-          type: [string, 'null']
-          format: date-time
-          description: B/Q11：授权有效期未定
     DeviceTeacherGrant:
       type: object
-      required: [id, device_id, class_id, teacher_user_id, status]
+      required: [id, device_id, class_id, teacher_user_id, status, capabilities]
       properties:
         id:
           type: integer
@@ -1842,20 +1860,19 @@ components:
           format: int64
         status:
           type: string
-          enum: [active, revoked, expired]
+          enum: [active, revoked]
         granted_at:
           type: string
           format: date-time
-        expires_at:
-          type: [string, 'null']
-          format: date-time
         capabilities:
-          type: [array, 'null']
+          type: array
           items:
             type: string
-          description: B/Q11：未冻结
+            enum: [view, confirm, forward]
+          description: 已确认：查看/确认/转告；不包含设备管理
     HeartbeatRequest:
       type: object
+      description: 客户端每 20 秒发送；服务端 60 秒离线阈值；丢失 3 次按离线；重连退避 2/4/8/16/30 秒。
       properties:
         client_time:
           type: string
@@ -1901,11 +1918,11 @@ components:
         valid_from:
           type: [string, 'null']
           format: date-time
-          description: B/Q01：业务有效期起点，默认值未定
+          description: 业务有效期起点；不提供时按优先级默认值（普通 24h/重要 72h/紧急 7d）
         valid_until:
           type: [string, 'null']
           format: date-time
-          description: B/Q01：业务有效期终点，默认值未定
+          description: 业务有效期终点；最大期限 PENDING（P01）
         attachment_ids:
           type: array
           items:
@@ -1929,18 +1946,18 @@ components:
         valid_from:
           type: [string, 'null']
           format: date-time
-          description: B/Q01
+          description: 业务有效期起点；修改后版本关联
         valid_until:
           type: [string, 'null']
           format: date-time
-          description: B/Q01
+          description: 业务有效期终点；最大期限 PENDING（P01）
         change_summary:
           type: string
           maxLength: 500
-      description: C/Q17：修改对已送达通知的影响未定；本 schema 仅候选。
+      description: 修改必须递增版本并保存前后内容；旧版本确认不自动成为新版本确认。
     Notification:
       type: object
-      required: [id, class_id, title, body, category, priority, status, created_by, created_at, updated_at]
+      required: [id, class_id, title, body, category, priority, status, version, created_by, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -1966,7 +1983,11 @@ components:
           $ref: '#/components/schemas/NotificationStatus'
         display_duration_seconds:
           type: [integer, 'null']
-          description: A：普通 120、重要 300、紧急 300；紧急结束条件仍待 Q02
+          description: 普通 120、重要 300、紧急 300；紧急不能仅因时间到期结束
+        version:
+          type: integer
+          minimum: 1
+          description: 当前通知版本；首次发布 1，每次修改递增
         published_at:
           type: [string, 'null']
           format: date-time
@@ -1976,11 +1997,11 @@ components:
         valid_from:
           type: [string, 'null']
           format: date-time
-          description: B/Q01
+          description: 业务有效期起点；默认普通 24h/重要 72h/紧急 7d
         valid_until:
           type: [string, 'null']
           format: date-time
-          description: B/Q01
+          description: 业务有效期终点；最大期限 PENDING（P01）
         created_by:
           type: integer
           format: int64
@@ -1990,12 +2011,9 @@ components:
         updated_at:
           type: string
           format: date-time
-        row_version:
+        lock_version:
           type: integer
-          description: 技术乐观锁，不等同 Q17 业务版本
-        revision_id:
-          type: [integer, 'null']
-          description: C/Q17：当前版本关联是候选字段，未冻结
+          description: 技术乐观锁，不等于业务版本
         attachments:
           type: array
           items:
@@ -2012,7 +2030,7 @@ components:
           $ref: '#/components/schemas/PaginationMeta'
     NotificationRevision:
       type: object
-      required: [id, notification_id, revision_no, title, body, category, priority, created_at]
+      required: [id, notification_id, version, title, body, category, priority, created_at]
       properties:
         id:
           type: integer
@@ -2020,8 +2038,9 @@ components:
         notification_id:
           type: integer
           format: int64
-        revision_no:
+        version:
           type: integer
+          minimum: 1
         title:
           type: string
         body:
@@ -2063,11 +2082,14 @@ components:
           maxLength: 500
     Acknowledgement:
       type: object
-      required: [notification_id, teacher_id, confirmed_at]
+      required: [notification_id, notification_version, teacher_id, confirmed_at]
       properties:
         notification_id:
           type: integer
           format: int64
+        notification_version:
+          type: integer
+          minimum: 1
         teacher_id:
           type: integer
           format: int64
@@ -2082,11 +2104,14 @@ components:
           maxLength: 500
     Forward:
       type: object
-      required: [notification_id, teacher_id, forwarded_at]
+      required: [notification_id, notification_version, teacher_id, forwarded_at]
       properties:
         notification_id:
           type: integer
           format: int64
+        notification_version:
+          type: integer
+          minimum: 1
         teacher_id:
           type: integer
           format: int64
@@ -2095,23 +2120,24 @@ components:
           format: date-time
     EventType:
       type: string
-      enum: [delivered, displayed, acknowledged, forwarded]
+      enum: [delivered, displayed, acknowledged, forwarded, revoked, revision_created, undeliverable]
     EventReportRequest:
       type: object
-      required: [event_type, occurred_at]
+      required: [event_type, notification_version, occurred_at]
       properties:
         event_type:
           type: string
           enum: [delivered, displayed]
+        notification_version:
+          type: integer
+          minimum: 1
+          description: 设备收到的通知版本
         occurred_at:
           type: string
           format: date-time
-        revision_id:
-          type: [integer, 'null']
-          description: C/Q17：事件与版本关联未定
     NotificationEvent:
       type: object
-      required: [id, notification_id, event_type, occurred_at, received_at, idempotency_key]
+      required: [id, notification_id, notification_version, event_type, occurred_at, received_at, idempotency_key]
       properties:
         id:
           type: integer
@@ -2119,6 +2145,9 @@ components:
         notification_id:
           type: integer
           format: int64
+        notification_version:
+          type: integer
+          minimum: 1
         event_type:
           $ref: '#/components/schemas/EventType'
         actor_type:
@@ -2138,9 +2167,6 @@ components:
           format: date-time
         idempotency_key:
           type: string
-        revision_id:
-          type: [integer, 'null']
-          description: C/Q17
     AttachmentUploadRequest:
       type: object
       required: [notification_id, file]
@@ -2148,16 +2174,16 @@ components:
         notification_id:
           type: integer
           format: int64
-        revision_id:
+        notification_version:
           type: [integer, 'null']
-          description: C/Q17
+          description: 附件所属通知版本；新草稿未指定时由服务端绑定当前版本
         file:
           type: string
           format: binary
           description: 单文件 ≤50 MB；总量 ≤100 MB；服务端验证实际内容
     Attachment:
       type: object
-      required: [id, notification_id, original_filename, content_type, size_bytes, sha256, status, created_at]
+      required: [id, notification_id, notification_version, original_filename, content_type, size_bytes, sha256, status, created_at]
       properties:
         id:
           type: integer
@@ -2165,9 +2191,9 @@ components:
         notification_id:
           type: integer
           format: int64
-        revision_id:
-          type: [integer, 'null']
-          description: C/Q17
+        notification_version:
+          type: integer
+          minimum: 1
         original_filename:
           type: string
         content_type:
@@ -2201,19 +2227,19 @@ components:
         entity_id:
           type: integer
           format: int64
+        notification_version:
+          type: [integer, 'null']
+          description: 通知相关变更携带版本；客户端按版本刷新或停止展示
         operation:
           type: string
           enum: [upsert, revoke, event]
         occurred_at:
           type: string
           format: date-time
-        revision_id:
-          type: [integer, 'null']
-          description: C/Q17：版本关联未定
         payload:
           type: object
           additionalProperties: true
-          description: C/Q17：修改/撤销同步 payload 语义未冻结
+          description: 修改/撤销变更按版本同步；撤销后停止当前展示，历史保留
     SyncChangesResponse:
       type: object
       required: [changes, next_cursor, has_more]
@@ -2253,7 +2279,16 @@ components:
           format: date-time
         device_online:
           type: boolean
-          description: 服务端当前判断；具体离线阈值/容错待 Q16
+          description: 服务端当前判断；连续 60 秒无有效在线判定离线，丢失 3 次按离线
+        heartbeat_interval_seconds:
+          type: integer
+          description: 客户端心跳发送间隔，已确认 20 秒
+        offline_after_seconds:
+          type: integer
+          description: 服务端离线阈值，已确认 60 秒，为最终判定条件
+        missed_heartbeats_threshold:
+          type: integer
+          description: 允许丢失次数，已确认 3 次
     AuditLog:
       type: object
       required: [id, actor_type, action, target_type, result, created_at]

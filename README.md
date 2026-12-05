@@ -26,9 +26,9 @@
 - `docs/DECISIONS.md`：架构决策记录（ADR）
 - `docs/IMPLEMENTATION_PLAN.md`：分阶段实施计划
 - `contracts/openapi.yaml`：OpenAPI 3.1 REST 契约（含 A/B/C 分类）
-- `contracts/websocket-events.md`：WebSocket 事件契约（含 Q16/Q17 边界）
+- `contracts/websocket-events.md`：WebSocket 事件契约（含通知版本、心跳与 PENDING 参数边界）
 
-当前架构与契约是设计稿，尚未冻结；B/C 类内容不得由开发 Agent 自行当作最终业务规则实现。
+当前架构与契约已完成阶段 0 审计：A/CONFIRMED 基础可冻结，B/PROPOSED 和 PENDING 参数仍需确认；开发 Agent 不得自行写死 PENDING 参数。
 
 ## 重要约定
 - 不允许把密钥、`.env`、证书、生产数据库备份提交到 Git。
