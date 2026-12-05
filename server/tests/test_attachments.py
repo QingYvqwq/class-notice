@@ -76,3 +76,23 @@ def test_attachment_rejects_invalid_content(client, db):
     )
     assert rejected.status_code == 415
     assert rejected.json()["code"] == "UNSUPPORTED_IMAGE"
+
+
+def test_attachment_count_limit(client, db):
+    token, notification_id = _setup(client, db)
+    for index in range(9):
+        uploaded = client.post(
+            "/api/v1/attachments",
+            headers={"Authorization": f"Bearer {token}"},
+            data={"notification_id": str(notification_id)},
+            files={"file": (f"photo-{index}.png", PNG, "image/png")},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+    too_many = client.post(
+        "/api/v1/attachments",
+        headers={"Authorization": f"Bearer {token}"},
+        data={"notification_id": str(notification_id)},
+        files={"file": ("photo-10.png", PNG, "image/png")},
+    )
+    assert too_many.status_code == 413
+    assert too_many.json()["code"] == "TOO_MANY_FILES"
