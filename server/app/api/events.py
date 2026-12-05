@@ -3,18 +3,26 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Header, status
 from sqlalchemy.orm import Session as DbSession
 
-from app.api.deps import AuthContext, DeviceContext, get_device_context, require_csrf
+from app.api.deps import (
+    AuthContext,
+    DeviceContext,
+    get_auth_context,
+    get_device_context,
+    require_csrf,
+)
 from app.api.schemas import (
     AcknowledgementOut,
     EventReportRequest,
     ForwardOut,
     ForwardRequest,
     NotificationEventOut,
+    NotificationStatusOut,
 )
 from app.db.session import get_db
 from app.services.events import (
     acknowledge_notification,
     forward_notification,
+    get_notification_status,
     report_device_event,
 )
 
@@ -50,6 +58,19 @@ def forward_endpoint(
         teacher=auth.user,
         idempotency_key=idempotency_key,
         note=payload.note if payload else None,
+    )
+
+
+@router.get("/{notification_id}/status", response_model=NotificationStatusOut)
+def notification_status_endpoint(
+    notification_id: int,
+    auth: AuthContext = Depends(get_auth_context),
+    db: DbSession = Depends(get_db),
+) -> NotificationStatusOut:
+    return get_notification_status(
+        db,
+        notification_id=notification_id,
+        user=auth.user,
     )
 
 
