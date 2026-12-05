@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     login_rate_limit_window_seconds: int = Field(default=300, ge=1)
     enrollment_rate_limit_attempts: int = Field(default=10, ge=1)
     enrollment_rate_limit_window_seconds: int = Field(default=60, ge=1)
+    ws_ticket_ttl_seconds: int = Field(default=30, ge=1)
     session_cookie_name: str = "cn_session"
     csrf_cookie_name: str = "cn_csrf"
 

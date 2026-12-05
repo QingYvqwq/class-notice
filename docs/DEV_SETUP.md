@@ -85,6 +85,21 @@ PAIRING_CODE_TTL_SECONDS=600
 
 设备的 enrollment secret 在绑定时作为设备 Bearer 凭证使用；服务端只保存其摘要，不保存明文。教师授权持续到管理员撤权或账号停用，不设自动到期。
 
+### 增量同步、WebSocket 与审计
+
+已实现：
+
+- `GET /api/v1/sync/active`、`GET /api/v1/sync/history`：设备获取所属班级有效/历史通知。
+- `GET /api/v1/sync/changes?since_cursor=`：按服务端单调变更游标补偿。
+- `POST /api/v1/sync/ack`：设备确认已应用游标。
+- `GET /api/v1/sync/state`：班级游标、服务端时间和在线状态。
+- `POST /api/v1/auth/ws-ticket`、`POST /api/v1/device/ws-ticket`：一次性 WS 票据。
+- `WS /ws/v1`：首条消息 `auth`，成功后接收事件；当前为单进程连接注册表。
+- 通知发布/修改/撤销、设备送达/展示、确认和转告会写入同步变更并广播。
+- `GET /api/v1/admin/audit-logs`：系统管理员查询审计日志。
+
+定时发布仍需要运行 `python -m app.cli.publish_due` 或后续后台任务；WebSocket 断线补偿应以 HTTP 同步为准。
+
 ### 图片附件
 
 已实现：

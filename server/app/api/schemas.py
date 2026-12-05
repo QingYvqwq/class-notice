@@ -320,3 +320,55 @@ class AttachmentOut(BaseModel):
     height: int | None = None
     status: Literal["ready", "rejected", "missing"]
     created_at: str
+
+
+class WsTicketOut(BaseModel):
+    ticket: str
+    expires_at: str
+    ws_url: str
+
+
+class SyncChangeOut(BaseModel):
+    cursor: int
+    entity_type: str
+    entity_id: int
+    notification_version: int | None = None
+    operation: str
+    occurred_at: str
+
+
+class SyncChangesResponse(BaseModel):
+    changes: list[SyncChangeOut]
+    next_cursor: int
+    has_more: bool
+
+
+class SyncAckRequest(BaseModel):
+    cursor: int = Field(ge=0)
+
+
+class SyncStateOut(BaseModel):
+    class_id: int
+    cursor: int
+    last_sync_at: str | None = None
+    server_time: str
+    device_online: bool
+    heartbeat_interval_seconds: int
+    offline_after_seconds: int
+    missed_heartbeats_threshold: int
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    actor_type: str
+    actor_id: int | None = None
+    action: str
+    target_type: str
+    target_id: int | None = None
+    result: str
+    created_at: str
+
+
+class AuditLogPage(BaseModel):
+    items: list[AuditLogOut]
+    page: PageMeta

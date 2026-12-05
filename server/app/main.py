@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.admin_audit import router as admin_audit_router
 from app.api.admin_classes import router as admin_classes_router
 from app.api.attachments import router as attachments_router
 from app.api.admin_users import router as admin_users_router
@@ -12,6 +13,8 @@ from app.api.devices import router as devices_router
 from app.api.events import router as events_router
 from app.api.health import router as health_router
 from app.api.notifications import router as notifications_router
+from app.api.realtime import router as realtime_router
+from app.api.sync import router as sync_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
@@ -48,6 +51,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router)
     app.include_router(events_router)
     app.include_router(attachments_router)
+    app.include_router(realtime_router)
+    app.include_router(sync_router)
+    app.include_router(admin_audit_router)
     return app
 
 

@@ -20,6 +20,8 @@ from app.core.audit import add_audit
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models import ClassroomClass, Notification, NotificationRevision, User
+from app.realtime.manager import manager
+from app.services.sync import record_change
 from app.services.auth import as_utc, user_role_codes
 from app.services.classes import accessible_class_ids, can_access_class
 
@@ -290,6 +292,14 @@ def update_notification(
         created_by=user.id,
         change_summary=payload.change_summary or "修改通知",
     )
+    change = record_change(
+        db,
+        class_id=notification.class_id,
+        entity_type="notification",
+        entity_id=notification.id,
+        operation="upsert",
+        notification_version=notification.current_version,
+    )
     add_audit(
         db,
         actor_type="user",
@@ -303,6 +313,12 @@ def update_notification(
         after={"version": notification.current_version},
     )
     db.commit()
+    manager.broadcast_sync(
+        "notification.updated",
+        notification.class_id,
+        {"notification_id": notification.id, "notification_version": notification.current_version},
+        change.id,
+    )
     return _notification_payload(notification)
 
 
@@ -324,11 +340,20 @@ def publish_notification(
     now = _utcnow()
     scheduled = _parse_datetime(payload.publish_at, "publish_at") if payload.publish_at else now
     notification.scheduled_for = scheduled if scheduled > now else None
+    change = None
     if scheduled > now:
         notification.status = "draft"
     else:
         notification.status = "published"
         notification.published_at = now
+        change = record_change(
+            db,
+            class_id=notification.class_id,
+            entity_type="notification",
+            entity_id=notification.id,
+            operation="upsert",
+            notification_version=notification.current_version,
+        )
     add_audit(
         db,
         actor_type="user",
@@ -342,6 +367,13 @@ def publish_notification(
         after={"scheduled_for": notification.scheduled_for.isoformat() if notification.scheduled_for else None},
     )
     db.commit()
+    if change is not None:
+        manager.broadcast_sync(
+            "notification.published",
+            notification.class_id,
+            {"notification_id": notification.id, "notification_version": notification.current_version},
+            change.id,
+        )
     return _notification_payload(notification)
 
 
@@ -377,6 +409,14 @@ def revoke_notification(
     notification.revoked_at = now
     notification.revoked_by = user.id
     notification.scheduled_for = None
+    change = record_change(
+        db,
+        class_id=notification.class_id,
+        entity_type="notification",
+        entity_id=notification.id,
+        operation="revoke",
+        notification_version=notification.current_version,
+    )
     add_audit(
         db,
         actor_type="user",
@@ -390,6 +430,12 @@ def revoke_notification(
         after={"reason": payload.reason} if payload.reason else None,
     )
     db.commit()
+    manager.broadcast_sync(
+        "notification.revoked",
+        notification.class_id,
+        {"notification_id": notification.id, "notification_version": notification.current_version},
+        change.id,
+    )
     return _notification_payload(notification)
 
 
@@ -434,10 +480,31 @@ def publish_due_notifications(db: DbSession, now: datetime | None = None) -> int
             Notification.scheduled_for <= current,
         )
     ).all()
+    changes = []
     for notification in rows:
         notification.status = "published"
         notification.published_at = as_utc(notification.scheduled_for) or current
         notification.scheduled_for = None
+        changes.append(
+            (
+                notification,
+                record_change(
+                    db,
+                    class_id=notification.class_id,
+                    entity_type="notification",
+                    entity_id=notification.id,
+                    operation="upsert",
+                    notification_version=notification.current_version,
+                ),
+            )
+        )
     if rows:
         db.commit()
+        for notification, change in changes:
+            manager.broadcast_sync(
+                "notification.published",
+                notification.class_id,
+                {"notification_id": notification.id, "notification_version": notification.current_version},
+                change.id,
+            )
     return len(rows)

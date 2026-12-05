@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.3.6-phase2.6
+  version: 0.3.7-phase2.7
   description: |
-    V1 阶段 2.6 实现后的 REST 契约。认证、账号、设备、教师授权、通知生命周期、事件、首次确认、转告和附件上传/下载已落地；同步和 WebSocket 仍是设计稿。
+    V1 阶段 2.7 实现后的 REST 契约。认证、账号、设备、教师授权、通知生命周期、事件、确认/转告、附件、增量同步、WebSocket 基础广播和审计查询已落地。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
@@ -758,6 +758,23 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/RateLimited'
+  /device/ws-ticket:
+    post:
+      tags: [Devices]
+      operationId: issueDeviceWsTicket
+      summary: 设备获取一次性 WebSocket 票据
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: A
+      responses:
+        '200':
+          description: 票据
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WsTicket'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /device/teacher-grant-codes:
     post:
       tags: [Devices]

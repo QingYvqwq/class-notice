@@ -26,6 +26,7 @@ from app.models.identity import (
     UserRole,
 )
 from app.models.organization import ClassroomClass, Grade, School
+from app.models.sync import SyncChange, SyncCursor
 from app.models.system import SystemSetting
 
 __all__ = [
@@ -48,6 +49,8 @@ __all__ = [
     "Role",
     "RolePermission",
     "School",
+    "SyncChange",
+    "SyncCursor",
     "Session",
     "SystemSetting",
     "User",

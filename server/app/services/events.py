@@ -24,6 +24,8 @@ from app.models import (
 )
 from app.services.auth import user_role_codes
 from app.services.classes import can_access_class
+from app.services.sync import record_change
+from app.realtime.manager import manager
 
 
 def _utcnow() -> datetime:
@@ -115,9 +117,24 @@ def report_device_event(
         idempotency_key=idempotency_key,
     )
     db.add(event)
+    db.flush()
+    change = record_change(
+        db,
+        class_id=notification.class_id,
+        entity_type="notification",
+        entity_id=notification.id,
+        operation="event",
+        notification_version=notification.current_version,
+    )
     if payload.event_type == "delivered" and notification.status == "published":
         notification.status = "delivered"
     db.commit()
+    manager.broadcast_sync(
+        f"notification.{payload.event_type}",
+        notification.class_id,
+        {"notification_id": notification.id, "notification_version": notification.current_version},
+        change.id,
+    )
     return _event_payload(event)
 
 
@@ -185,6 +202,14 @@ def acknowledge_notification(
     )
     db.add(ack)
     notification.status = "confirmed"
+    change = record_change(
+        db,
+        class_id=notification.class_id,
+        entity_type="notification",
+        entity_id=notification.id,
+        operation="event",
+        notification_version=notification.current_version,
+    )
     add_audit(
         db,
         actor_type="user",
@@ -202,6 +227,12 @@ def acknowledge_notification(
     except IntegrityError as exc:
         db.rollback()
         raise AppError("CONFLICT", "该版本已被其他教师首次确认", status_code=409) from exc
+    manager.broadcast_sync(
+        "notification.acknowledged",
+        notification.class_id,
+        {"notification_id": notification.id, "notification_version": notification.current_version},
+        change.id,
+    )
     return _ack_payload(ack)
 
 
@@ -256,6 +287,14 @@ def forward_notification(
         event_id=event.id,
     )
     db.add(forward)
+    change = record_change(
+        db,
+        class_id=notification.class_id,
+        entity_type="notification",
+        entity_id=notification.id,
+        operation="event",
+        notification_version=notification.current_version,
+    )
     add_audit(
         db,
         actor_type="user",
@@ -269,4 +308,10 @@ def forward_notification(
         after={"notification_version": notification.current_version},
     )
     db.commit()
+    manager.broadcast_sync(
+        "notification.forwarded",
+        notification.class_id,
+        {"notification_id": notification.id, "notification_version": notification.current_version},
+        change.id,
+    )
     return _forward_payload(forward)
