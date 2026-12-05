@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.3.1-phase2.2
+  version: 0.3.2-phase2.3
   description: |
-    V1 阶段 2.2 实现后的 REST 契约。认证、会话、账号、班级范围和设备首次绑定已落地；其余模块仍是设计稿。
+    V1 阶段 2.3 实现后的 REST 契约。认证、会话、账号、班级范围、设备首次绑定、设备心跳和教师设备授权已落地；通知等模块仍是设计稿。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
@@ -658,10 +658,11 @@ paths:
       tags: [Devices]
       operationId: grantTeacherDeviceAccess
       summary: 任课教师扫码授权
-      description: 任课教师获得本班通知查看、确认、转告权限；持续有效至管理员撤权或账号停用；不含设备管理。
+      description: 任课教师扫描设备显示的一次性授权码，为自己获得本班通知查看、确认、转告权限；持续有效至管理员撤权或账号停用；不含设备管理。
       x-decision-status: A
       parameters:
         - $ref: '#/components/parameters/EnrollmentId'
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -757,6 +758,55 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/RateLimited'
+  /device/teacher-grant-codes:
+    post:
+      tags: [Devices]
+      operationId: createTeacherGrantCode
+      summary: 设备生成任课教师扫码授权码
+      description: 已绑定设备使用自身凭证生成一次性、短时有效的教师授权二维码；具体 TTL PENDING（P02）。
+      security:
+        - deviceBearerAuth: []
+      x-decision-status: A
+      responses:
+        '201':
+          description: 授权码
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherGrantCode'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /devices/{device_id}/teacher-grants/{teacher_user_id}/revoke:
+    post:
+      tags: [Devices, Admin]
+      operationId: revokeTeacherDeviceGrant
+      summary: 撤销任课教师设备授权
+      description: 系统管理员或设备所属班级当前班主任可撤销；学校/年级管理员边界仍按 Q09 PENDING。
+      x-decision-status: A
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+        - name: teacher_user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: 已撤销
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceTeacherGrant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /notifications:
     get:
       tags: [Notifications]
@@ -1931,11 +1981,26 @@ components:
           format: int64
     DeviceTeacherGrantRequest:
       type: object
-      required: [teacher_user_id]
+      required: [pairing_code]
       properties:
-        teacher_user_id:
-          type: integer
-          format: int64
+        pairing_code:
+          type: string
+          minLength: 8
+    TeacherGrantCode:
+      type: object
+      required: [enrollment_id, qr_payload, expires_at, status]
+      properties:
+        enrollment_id:
+          type: string
+          format: uuid
+        qr_payload:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [pending, bound, expired, revoked]
     DeviceTeacherGrant:
       type: object
       required: [id, device_id, class_id, teacher_user_id, status, capabilities]

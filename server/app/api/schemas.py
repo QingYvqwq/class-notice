@@ -172,3 +172,24 @@ class DeviceBindRequest(BaseModel):
 class DevicePage(BaseModel):
     items: list[DeviceOut]
     page: PageMeta
+
+
+class DeviceTeacherGrantRequest(BaseModel):
+    pairing_code: str = Field(min_length=8, max_length=200)
+
+
+class TeacherGrantCode(BaseModel):
+    enrollment_id: str
+    qr_payload: str
+    expires_at: str
+    status: Literal["pending", "bound", "expired", "revoked"]
+
+
+class DeviceTeacherGrant(BaseModel):
+    id: int
+    device_id: int
+    class_id: int
+    teacher_user_id: int
+    status: Literal["active", "revoked"]
+    capabilities: list[str]
+    granted_at: str | None = None

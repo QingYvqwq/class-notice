@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session as DbSession
 from app.api.schemas import ClassOut, ClassPage, PageMeta
 from app.core.audit import add_audit
 from app.core.errors import AppError
-from app.models import ClassroomClass, PermissionScope, Role, User, UserRole
+from app.models import ClassroomClass, DeviceTeacherGrant, PermissionScope, Role, User, UserRole
 from app.services.auth import user_role_codes
 
 
@@ -48,10 +48,19 @@ def accessible_class_ids(db: DbSession, user: User) -> set[int] | None:
             )
         elif scope.scope_type == "class" and scope.class_id is not None:
             ids.add(scope.class_id)
-    # Current homeroom assignment also grants access to that class.
+    # Current homeroom assignment and active device grants also grant access.
     ids.update(
         db.scalars(
             select(ClassroomClass.id).where(ClassroomClass.homeroom_teacher_id == user.id)
+        ).all()
+    )
+    ids.update(
+        db.scalars(
+            select(DeviceTeacherGrant.class_id).where(
+                DeviceTeacherGrant.teacher_user_id == user.id,
+                DeviceTeacherGrant.status == "active",
+                DeviceTeacherGrant.revoked_at.is_(None),
+            )
         ).all()
     )
     return ids

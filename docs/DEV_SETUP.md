@@ -72,6 +72,10 @@ Cookie 会话的变更请求需要把 `cn_csrf` Cookie 的值放入 `X-CSRF-Toke
 - `POST /api/v1/device-enrollments/{id}/bind`：当前班主任首次绑定。
 - `GET /api/v1/devices`、`GET /api/v1/devices/{id}`：按班级范围查看设备。
 - `POST /api/v1/devices/{id}/revoke`、`POST /api/v1/devices/{id}/re-pair`：系统管理员撤销/重新配对。
+- `POST /api/v1/device/heartbeat`：设备使用 Bearer 凭证上报心跳。
+- `POST /api/v1/device/teacher-grant-codes`：已绑定设备生成任课教师扫码授权码。
+- `POST /api/v1/device-enrollments/{id}/grant-teacher`：任课教师扫码获得本班查看/确认/转告权限。
+- `POST /api/v1/devices/{id}/teacher-grants/{teacher_user_id}/revoke`：系统管理员或当前班主任撤销教师设备授权。
 
 配对码具体 TTL 仍为 PENDING（P02）。未配置 `PAIRING_CODE_TTL_SECONDS` 时 enrollment 返回 503；本地测试可在 `server/.env` 临时设置：
 
@@ -79,7 +83,7 @@ Cookie 会话的变更请求需要把 `cn_csrf` Cookie 的值放入 `X-CSRF-Toke
 PAIRING_CODE_TTL_SECONDS=600
 ```
 
-设备的 enrollment secret 会作为后续设备凭证的安全摘要保存；服务端不保存明文。任课教师授权、设备认证和心跳在下一子阶段接入。
+设备的 enrollment secret 在绑定时作为设备 Bearer 凭证使用；服务端只保存其摘要，不保存明文。教师授权持续到管理员撤权或账号停用，不设自动到期。
 
 ### 首次管理员初始化
 

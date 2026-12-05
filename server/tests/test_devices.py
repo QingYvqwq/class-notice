@@ -237,3 +237,87 @@ def test_revoke_and_repair_invalidates_old_credentials(client, db):
     db.expire_all()
     device = db.get(ClassroomDevice, device_id)
     assert device.status == "active"
+
+
+def test_device_auth_heartbeat_and_teacher_grant(client, db):
+    admin_token, classroom = _bootstrap_and_login(client, db)
+    enrollment = _enroll(client)
+    bound = client.post(
+        f"/api/v1/device-enrollments/{enrollment['enrollment_id']}/bind",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"pairing_code": _code_from_qr(enrollment["qr_payload"]), "class_id": classroom.id},
+    )
+    assert bound.status_code == 200
+    device_id = bound.json()["id"]
+    device_token = enrollment["enrollment_secret"]
+
+    heartbeat = client.post(
+        "/api/v1/device/heartbeat",
+        headers={"Authorization": f"Bearer {device_token}"},
+    )
+    assert heartbeat.status_code == 204
+    wrong_heartbeat = client.post(
+        "/api/v1/device/heartbeat",
+        headers={"Authorization": "Bearer invalid-device-token"},
+    )
+    assert wrong_heartbeat.status_code == 401
+
+    created = client.post(
+        "/api/v1/admin/users",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={
+            "username": "grant-teacher",
+            "display_name": "任课教师",
+            "initial_password": "GrantPass123",
+            "role_assignments": [{"role_code": "subject_teacher", "scopes": []}],
+        },
+    )
+    assert created.status_code == 201
+    teacher_id = created.json()["id"]
+    teacher_login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": "grant-teacher",
+            "password": "GrantPass123",
+            "client_type": "desktop_teacher",
+        },
+    )
+    teacher_token = teacher_login.json()["access_token"]
+    before = client.get(
+        "/api/v1/classes", headers={"Authorization": f"Bearer {teacher_token}"}
+    )
+    assert before.status_code == 200
+    assert before.json()["items"] == []
+
+    grant_code = client.post(
+        "/api/v1/device/teacher-grant-codes",
+        headers={"Authorization": f"Bearer {device_token}"},
+    )
+    assert grant_code.status_code == 201, grant_code.text
+    grant_payload = grant_code.json()
+    grant = client.post(
+        f"/api/v1/device-enrollments/{grant_payload['enrollment_id']}/grant-teacher",
+        headers={"Authorization": f"Bearer {teacher_token}"},
+        json={"pairing_code": _code_from_qr(grant_payload["qr_payload"])},
+    )
+    assert grant.status_code == 201, grant.text
+    assert grant.json()["status"] == "active"
+    assert grant.json()["capabilities"] == ["view", "confirm", "forward"]
+
+    after = client.get(
+        "/api/v1/classes", headers={"Authorization": f"Bearer {teacher_token}"}
+    )
+    assert after.status_code == 200
+    assert [item["id"] for item in after.json()["items"]] == [classroom.id]
+
+    revoked = client.post(
+        f"/api/v1/devices/{device_id}/teacher-grants/{teacher_id}/revoke",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["status"] == "revoked"
+    after_revoke = client.get(
+        "/api/v1/classes", headers={"Authorization": f"Bearer {teacher_token}"}
+    )
+    assert after_revoke.status_code == 200
+    assert after_revoke.json()["items"] == []

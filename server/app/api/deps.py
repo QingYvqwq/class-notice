@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session as DbSession
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
-from app.models import Session, User, UserRole, Role
+from app.models import ClassroomDevice, DeviceCredential, Session, User, UserRole, Role
 from app.services.auth import as_utc, hash_token, utcnow
 
 
@@ -19,6 +19,12 @@ class AuthContext:
     user: User
     session: Session
     source: str
+
+
+@dataclass(frozen=True)
+class DeviceContext:
+    device: ClassroomDevice
+    credential: DeviceCredential
 
 
 def _extract_token(request: Request, settings: Settings) -> tuple[str | None, str | None]:
@@ -114,3 +120,31 @@ def require_system_admin_csrf(
     if role is None:
         raise AppError("FORBIDDEN", "需要系统管理员权限", status_code=403)
     return auth
+
+
+def get_device_context(
+    request: Request,
+    db: DbSession = Depends(get_db),
+) -> DeviceContext:
+    authorization = request.headers.get("Authorization", "")
+    if not authorization.lower().startswith("bearer "):
+        raise AppError("UNAUTHORIZED", "设备未认证", status_code=401)
+    token = authorization[7:].strip()
+    credential = db.scalar(
+        select(DeviceCredential).where(DeviceCredential.token_hash == hash_token(token))
+    )
+    if credential is None or credential.status != "active":
+        raise AppError("UNAUTHORIZED", "设备凭证无效", status_code=401)
+    now = utcnow()
+    expires_at = as_utc(credential.expires_at)
+    if expires_at is not None and expires_at <= now:
+        credential.status = "expired"
+        db.commit()
+        raise AppError("UNAUTHORIZED", "设备凭证已过期", status_code=401)
+    device = db.get(ClassroomDevice, credential.device_id)
+    if device is None or device.status != "active" or device.class_id is None:
+        raise AppError("UNAUTHORIZED", "设备不可用", status_code=401)
+    credential.last_used_at = now
+    device.last_seen_at = now
+    db.commit()
+    return DeviceContext(device=device, credential=credential)

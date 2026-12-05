@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session as DbSession
 
 from app.api.deps import (
     AuthContext,
+    DeviceContext,
     get_auth_context,
+    get_device_context,
     require_csrf,
     require_system_admin_csrf,
 )
@@ -16,6 +18,9 @@ from app.api.schemas import (
     DeviceEnrollmentStatus,
     DeviceOut,
     DevicePage,
+    DeviceTeacherGrant,
+    DeviceTeacherGrantRequest,
+    TeacherGrantCode,
 )
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
@@ -25,10 +30,13 @@ from app.services.devices import (
     bind_device,
     create_enrollment,
     create_repair_enrollment,
+    create_teacher_grant_code,
     get_device,
     get_enrollment_status,
+    grant_teacher_access,
     list_devices,
     revoke_device,
+    revoke_teacher_grant,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["Devices"])
@@ -131,3 +139,63 @@ def re_pair_device_endpoint(
     if device is None:
         raise AppError("NOT_FOUND", "设备不存在", status_code=404)
     return create_repair_enrollment(db, device=device, actor=auth.user, settings=settings)
+
+
+@router.post("/device/heartbeat", status_code=status.HTTP_204_NO_CONTENT)
+def device_heartbeat_endpoint(
+    _: DeviceContext = Depends(get_device_context),
+) -> None:
+    return None
+
+
+@router.post(
+    "/device/teacher-grant-codes",
+    response_model=TeacherGrantCode,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_teacher_grant_code_endpoint(
+    device: DeviceContext = Depends(get_device_context),
+    db: DbSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> TeacherGrantCode:
+    return create_teacher_grant_code(db, device=device.device, settings=settings)
+
+
+@router.post(
+    "/device-enrollments/{enrollment_id}/grant-teacher",
+    response_model=DeviceTeacherGrant,
+    status_code=status.HTTP_201_CREATED,
+)
+def grant_teacher_endpoint(
+    enrollment_id: str,
+    payload: DeviceTeacherGrantRequest,
+    auth: AuthContext = Depends(require_csrf),
+    db: DbSession = Depends(get_db),
+) -> DeviceTeacherGrant:
+    return grant_teacher_access(
+        db,
+        enrollment_id=enrollment_id,
+        pairing_code=payload.pairing_code,
+        teacher=auth.user,
+    )
+
+
+@router.post(
+    "/devices/{device_id}/teacher-grants/{teacher_user_id}/revoke",
+    response_model=DeviceTeacherGrant,
+)
+def revoke_teacher_grant_endpoint(
+    device_id: int,
+    teacher_user_id: int,
+    auth: AuthContext = Depends(require_csrf),
+    db: DbSession = Depends(get_db),
+) -> DeviceTeacherGrant:
+    device = db.get(ClassroomDevice, device_id)
+    if device is None:
+        raise AppError("NOT_FOUND", "设备不存在", status_code=404)
+    return revoke_teacher_grant(
+        db,
+        device=device,
+        teacher_user_id=teacher_user_id,
+        actor=auth.user,
+    )
