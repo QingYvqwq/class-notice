@@ -90,8 +90,16 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 with SessionLocal() as db:
                     device = db.get(ClassroomDevice, ticket_value.subject_id)
                     if device is not None:
+                        was_online = device.is_online
                         device.last_seen_at = datetime.now(timezone.utc)
+                        device.is_online = True
                         db.commit()
+                        if not was_online and device.class_id is not None:
+                            await manager.broadcast(
+                                "device.online",
+                                device.class_id,
+                                {"device_id": device.id, "class_id": device.class_id},
+                            )
                 await websocket.send_json({"type": "heartbeat.ack"})
     except WebSocketDisconnect:
         await manager.disconnect(websocket)

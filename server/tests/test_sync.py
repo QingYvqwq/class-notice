@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlparse
 
+import base64
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import select
 
 from app.cli.bootstrap_admin import bootstrap_admin
-from app.models import ClassroomClass, User
+from app.models import ClassroomClass, ClassroomDevice, User
+from app.services.scheduler import _sweep_offline
 
 
 def _setup(client, db):
@@ -130,3 +134,54 @@ def test_audit_logs_query(client, db):
     assert logs.status_code == 200
     actions = [item["action"] for item in logs.json()["items"]]
     assert "notification.publish" in actions
+
+
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2l0sAAAAASUVORK5CYII="
+)
+
+
+def test_sync_active_includes_attachments_and_device_download(client, db):
+    token, device_token, classroom = _setup(client, db)
+    notification_id = _publish(client, token, classroom.id)
+    uploaded = client.post(
+        "/api/v1/attachments",
+        headers={"Authorization": f"Bearer {token}"},
+        data={"notification_id": str(notification_id)},
+        files={"file": ("photo.png", PNG, "image/png")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    attachment_id = uploaded.json()["id"]
+
+    active = client.get(
+        "/api/v1/sync/active",
+        headers={"Authorization": f"Bearer {device_token}"},
+    )
+    assert active.status_code == 200
+    item = next(item for item in active.json()["items"] if item["id"] == notification_id)
+    assert item["attachments"][0]["id"] == attachment_id
+
+    content = client.get(
+        f"/api/v1/device/attachments/{attachment_id}/content",
+        headers={"Authorization": f"Bearer {device_token}"},
+    )
+    assert content.status_code == 200
+    assert content.content == PNG
+
+
+def test_heartbeat_and_offline_sweep(client, db):
+    token, device_token, classroom = _setup(client, db)
+    heartbeat = client.post(
+        "/api/v1/device/heartbeat",
+        headers={"Authorization": f"Bearer {device_token}"},
+    )
+    assert heartbeat.status_code == 204
+    db.expire_all()
+    device = db.scalar(select(ClassroomDevice).where(ClassroomDevice.class_id == classroom.id))
+    assert device.is_online is True
+    device.last_seen_at = datetime.now(timezone.utc) - timedelta(seconds=120)
+    db.commit()
+    offline = _sweep_offline(60)
+    assert (classroom.id, device.id) in offline
+    db.expire_all()
+    assert db.get(ClassroomDevice, device.id).is_online is False

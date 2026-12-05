@@ -19,7 +19,8 @@ from app.api.schemas import (
 from app.core.audit import add_audit
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.models import ClassroomClass, Notification, NotificationRevision, User
+from app.api.schemas import AttachmentOut
+from app.models import ClassroomClass, Notification, NotificationAttachment, NotificationRevision, User
 from app.realtime.manager import manager
 from app.services.sync import record_change
 from app.services.auth import as_utc, user_role_codes
@@ -79,7 +80,14 @@ def _validate_validity(
     return start, start + timedelta(hours=DEFAULT_VALIDITY_HOURS[priority])
 
 
-def _notification_payload(notification: Notification) -> NotificationOut:
+def _notification_payload(db: DbSession, notification: Notification) -> NotificationOut:
+    attachments = db.scalars(
+        select(NotificationAttachment).where(
+            NotificationAttachment.notification_id == notification.id,
+            NotificationAttachment.notification_version == notification.current_version,
+            NotificationAttachment.status == "ready",
+        )
+    ).all()
     return NotificationOut(
         id=notification.id,
         class_id=notification.class_id,
@@ -101,6 +109,22 @@ def _notification_payload(notification: Notification) -> NotificationOut:
         created_at=notification.created_at.isoformat(),
         updated_at=notification.updated_at.isoformat(),
         lock_version=notification.lock_version,
+        attachments=[
+            AttachmentOut(
+                id=item.id,
+                notification_id=item.notification_id,
+                notification_version=item.notification_version,
+                original_filename=item.original_filename,
+                content_type=item.content_type,
+                size_bytes=item.size_bytes,
+                sha256=item.sha256,
+                width=item.width,
+                height=item.height,
+                status=item.status,  # type: ignore[arg-type]
+                created_at=item.created_at.isoformat(),
+            )
+            for item in attachments
+        ],
     )
 
 
@@ -189,7 +213,7 @@ def create_notification(
         scope_id=classroom.id,
     )
     db.commit()
-    return _notification_payload(notification)
+    return _notification_payload(db, notification)
 
 
 def list_notifications(
@@ -228,7 +252,7 @@ def list_notifications(
     has_more = len(rows) > limit
     page_rows = rows[:limit]
     return NotificationPage(
-        items=[_notification_payload(row) for row in page_rows],
+        items=[_notification_payload(db, row) for row in page_rows],
         page=PageMeta(
             next_cursor=str(page_rows[-1].id) if has_more and page_rows else None,
             has_more=has_more,
@@ -241,7 +265,7 @@ def get_notification(db: DbSession, *, user: User, notification_id: int) -> Noti
     if notification is None:
         raise AppError("NOT_FOUND", "通知不存在", status_code=404)
     _ensure_notification_access(db, user, notification)
-    return _notification_payload(notification)
+    return _notification_payload(db, notification)
 
 
 def update_notification(
@@ -319,7 +343,7 @@ def update_notification(
         {"notification_id": notification.id, "notification_version": notification.current_version},
         change.id,
     )
-    return _notification_payload(notification)
+    return _notification_payload(db, notification)
 
 
 def publish_notification(
@@ -374,7 +398,7 @@ def publish_notification(
             {"notification_id": notification.id, "notification_version": notification.current_version},
             change.id,
         )
-    return _notification_payload(notification)
+    return _notification_payload(db, notification)
 
 
 def _can_revoke(db: DbSession, user: User, notification: Notification) -> bool:
@@ -403,7 +427,7 @@ def revoke_notification(
     if not _can_revoke(db, user, notification):
         raise AppError("FORBIDDEN", "无权撤销该通知", status_code=403)
     if notification.status == "revoked":
-        return _notification_payload(notification)
+        return _notification_payload(db, notification)
     now = _utcnow()
     notification.status = "revoked"
     notification.revoked_at = now
@@ -436,7 +460,7 @@ def revoke_notification(
         {"notification_id": notification.id, "notification_version": notification.current_version},
         change.id,
     )
-    return _notification_payload(notification)
+    return _notification_payload(db, notification)
 
 
 def get_notification_history(

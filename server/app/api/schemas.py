@@ -249,6 +249,7 @@ class NotificationOut(BaseModel):
     created_at: str
     updated_at: str
     lock_version: int
+    attachments: list["AttachmentOut"] = Field(default_factory=list)
 
 
 class NotificationRevisionOut(BaseModel):

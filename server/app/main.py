@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin_audit import router as admin_audit_router
 from app.api.admin_classes import router as admin_classes_router
-from app.api.attachments import router as attachments_router
+from app.api.attachments import device_router as device_attachments_router, router as attachments_router
 from app.api.admin_users import router as admin_users_router
 from app.api.auth import router as auth_router
 from app.api.classes import router as classes_router
@@ -19,17 +22,34 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestIdMiddleware
+from app.services.scheduler import run_scheduler
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        task = None
+        if not settings.is_test:
+            task = asyncio.create_task(run_scheduler(settings))
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+
     app = FastAPI(
         title=settings.app_name,
         version="0.1.0",
         docs_url="/docs" if not settings.is_test else None,
         redoc_url=None,
+        lifespan=lifespan,
     )
     app.add_middleware(RequestIdMiddleware)
     if settings.cors_origin_list:
@@ -51,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router)
     app.include_router(events_router)
     app.include_router(attachments_router)
+    app.include_router(device_attachments_router)
     app.include_router(realtime_router)
     app.include_router(sync_router)
     app.include_router(admin_audit_router)

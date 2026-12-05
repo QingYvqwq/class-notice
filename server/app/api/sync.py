@@ -51,7 +51,7 @@ def _page_notifications(
     has_more = len(rows) > limit
     page_rows = rows[:limit]
     return NotificationPage(
-        items=[_notification_payload(row) for row in page_rows],
+        items=[_notification_payload(db, row) for row in page_rows],
         page=PageMeta(
             next_cursor=str(page_rows[-1].id) if has_more and page_rows else None,
             has_more=has_more,
