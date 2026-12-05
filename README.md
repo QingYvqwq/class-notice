@@ -1,6 +1,6 @@
 # 班级信息传递平台（Class Notice）
 
-这是 V1 单班级试点的项目启动包。当前开发范围：Python 服务端、Windows 教师端、Windows 教室端。Android APP 暂缓。
+这是 V1 单班级试点的项目启动包。当前开发范围：Python 服务端、Windows 教师端、Windows 教室端，以及正在进行阶段 1 的 Android 教师端。
 
 ## 开始前
 1. 阅读 `docs/PRD.md`。
@@ -13,7 +13,8 @@
 - `server/`：后端（由开发阶段创建）
 - `teacher-desktop/`：Windows 教师端
 - `classroom-desktop/`：Windows 教室端
-- `admin-web/`：管理 WebUI（建议核心链路稳定后实现）
+- `android-teacher/`：Android 教师端（Kotlin + Jetpack Compose，阶段 1）
+- `admin-web/`：管理 WebUI（业务页面尚未实现）
 - `docs/`：需求、架构、权限、测试、部署规范
 - `contracts/`：API、事件、数据契约
 - `prompts/`：分阶段 Claude Code 提示词
