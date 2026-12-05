@@ -16,13 +16,22 @@ from app.api.schemas import (
     DeviceEnrollmentStatus,
     DeviceOut,
     DevicePage,
+    DeviceTeacherGrant,
     PageMeta,
+    TeacherGrantCode,
 )
 from app.core.audit import add_audit
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.rate_limit import get_enrollment_limiter
-from app.models import ClassroomClass, ClassroomDevice, DeviceCredential, DevicePairingCode, User
+from app.models import (
+    ClassroomClass,
+    ClassroomDevice,
+    DeviceCredential,
+    DevicePairingCode,
+    DeviceTeacherGrant as DeviceTeacherGrantModel,
+    User,
+)
 from app.models.device import DeviceBindingEvent
 from app.services.auth import as_utc, user_role_codes
 from app.services.classes import accessible_class_ids
@@ -69,6 +78,7 @@ def _create_pairing(
     ttl_seconds: int,
     created_by: int | None,
     installation_id: str | None,
+    class_id: int | None = None,
 ) -> tuple[DevicePairingCode, str, str]:
     code = secrets.token_urlsafe(24)
     secret = secrets.token_urlsafe(32)
@@ -79,6 +89,7 @@ def _create_pairing(
         installation_id=installation_id,
         purpose=purpose,
         device_id=device.id,
+        class_id=class_id,
         created_by=created_by,
         expires_at=_utcnow() + timedelta(seconds=ttl_seconds),
         status="pending",
@@ -123,6 +134,7 @@ def create_enrollment(
         ttl_seconds=settings.pairing_code_ttl_seconds,
         created_by=None,
         installation_id=payload.installation_id,
+        class_id=None,
     )
     db.add(
         DeviceBindingEvent(
@@ -360,6 +372,7 @@ def create_repair_enrollment(
         ttl_seconds=settings.pairing_code_ttl_seconds,
         created_by=actor.id,
         installation_id=None,
+        class_id=None,
     )
     add_audit(
         db,
@@ -373,3 +386,165 @@ def create_repair_enrollment(
     )
     db.commit()
     return _enrollment_payload(pairing, secret, code)
+
+
+def _grant_payload(grant: DeviceTeacherGrantModel) -> DeviceTeacherGrant:
+    return DeviceTeacherGrant(
+        id=grant.id,
+        device_id=grant.device_id,
+        class_id=grant.class_id,
+        teacher_user_id=grant.teacher_user_id,
+        status=grant.status,  # type: ignore[arg-type]
+        capabilities=grant.capabilities or [],
+        granted_at=grant.granted_at.isoformat() if grant.granted_at else None,
+    )
+
+
+def create_teacher_grant_code(
+    db: DbSession,
+    *,
+    device: ClassroomDevice,
+    settings: Settings,
+) -> TeacherGrantCode:
+    if settings.pairing_code_ttl_seconds is None:
+        raise AppError(
+            "PAIRING_POLICY_NOT_CONFIGURED",
+            "配对码有效期尚未配置，无法创建教师授权码",
+            status_code=503,
+        )
+    if device.status != "active" or device.class_id is None:
+        raise AppError("CONFLICT", "设备未处于已绑定状态", status_code=409)
+    pairing, _secret, code = _create_pairing(
+        db,
+        device=device,
+        purpose="teacher_grant",
+        ttl_seconds=settings.pairing_code_ttl_seconds,
+        created_by=None,
+        installation_id=None,
+        class_id=device.class_id,
+    )
+    db.commit()
+    return TeacherGrantCode(
+        enrollment_id=pairing.public_id,
+        qr_payload=f"class-notice://teacher-grant?enrollment={pairing.public_id}&code={quote(code)}",
+        expires_at=pairing.expires_at.isoformat(),
+        status=pairing.status,  # type: ignore[arg-type]
+    )
+
+
+def grant_teacher_access(
+    db: DbSession,
+    *,
+    enrollment_id: str,
+    pairing_code: str,
+    teacher: User,
+) -> DeviceTeacherGrant:
+    roles = set(user_role_codes(db, teacher.id))
+    if not roles.intersection({"homeroom_teacher", "subject_teacher"}):
+        raise AppError("FORBIDDEN", "只有教师账号可以扫码授权", status_code=403)
+
+    pairing = _find_pairing(db, enrollment_id)
+    if not secrets.compare_digest(_hash(pairing_code), pairing.code_hash):
+        raise AppError("NOT_FOUND", "授权码无效", status_code=404)
+    now = _utcnow()
+    if pairing.status == "pending" and as_utc(pairing.expires_at) <= now:
+        pairing.status = "expired"
+        db.commit()
+        raise AppError("EXPIRED", "授权码已过期", status_code=410)
+    if pairing.status != "pending" or pairing.purpose != "teacher_grant":
+        raise AppError("CONFLICT", "授权码不可用", status_code=409)
+    device = db.get(ClassroomDevice, pairing.device_id) if pairing.device_id else None
+    if device is None or device.status != "active" or device.class_id is None:
+        raise AppError("CONFLICT", "设备不可用", status_code=409)
+    if pairing.class_id != device.class_id:
+        raise AppError("CONFLICT", "授权范围与设备班级不一致", status_code=409)
+
+    existing = db.scalar(
+        select(DeviceTeacherGrantModel).where(
+            DeviceTeacherGrantModel.device_id == device.id,
+            DeviceTeacherGrantModel.teacher_user_id == teacher.id,
+            DeviceTeacherGrantModel.status == "active",
+        )
+    )
+    if existing is not None:
+        pairing.status = "bound"
+        pairing.used_at = now
+        pairing.used_by = teacher.id
+        db.commit()
+        return _grant_payload(existing)
+
+    grant = DeviceTeacherGrantModel(
+        device_id=device.id,
+        class_id=device.class_id,
+        teacher_user_id=teacher.id,
+        granted_by=teacher.id,
+        status="active",
+        capabilities=["view", "confirm", "forward"],
+    )
+    db.add(grant)
+    pairing.status = "bound"
+    pairing.used_at = now
+    pairing.used_by = teacher.id
+    add_audit(
+        db,
+        actor_type="user",
+        actor_id=teacher.id,
+        actor_role_codes=list(roles),
+        action="device.teacher_grant.grant",
+        target_type="device",
+        target_id=device.id,
+        scope_type="class",
+        scope_id=device.class_id,
+        after={"teacher_user_id": teacher.id, "capabilities": grant.capabilities},
+    )
+    db.commit()
+    return _grant_payload(grant)
+
+
+def revoke_teacher_grant(
+    db: DbSession,
+    *,
+    device: ClassroomDevice,
+    teacher_user_id: int,
+    actor: User,
+) -> DeviceTeacherGrant:
+    roles = set(user_role_codes(db, actor.id))
+    is_system_admin = "system_admin" in roles
+    is_homeroom = (
+        device.class_id is not None
+        and db.scalar(
+            select(ClassroomClass.homeroom_teacher_id).where(
+                ClassroomClass.id == device.class_id
+            )
+        )
+        == actor.id
+    )
+    if not is_system_admin and not is_homeroom:
+        raise AppError("FORBIDDEN", "无权撤销该教师设备授权", status_code=403)
+
+    grant = db.scalar(
+        select(DeviceTeacherGrantModel).where(
+            DeviceTeacherGrantModel.device_id == device.id,
+            DeviceTeacherGrantModel.teacher_user_id == teacher_user_id,
+            DeviceTeacherGrantModel.status == "active",
+        )
+    )
+    if grant is None:
+        raise AppError("NOT_FOUND", "有效授权不存在", status_code=404)
+    grant.status = "revoked"
+    grant.revoked_at = _utcnow()
+    grant.revoked_by = actor.id
+    add_audit(
+        db,
+        actor_type="user",
+        actor_id=actor.id,
+        actor_role_codes=list(roles),
+        action="device.teacher_grant.revoke",
+        target_type="device",
+        target_id=device.id,
+        scope_type="class",
+        scope_id=device.class_id,
+        after={"teacher_user_id": teacher_user_id, "status": "revoked"},
+    )
+    db.commit()
+    return _grant_payload(grant)
