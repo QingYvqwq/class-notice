@@ -123,7 +123,7 @@ paths:
       summary: 教师/管理员登录
       security: []
       x-decision-status: B-Q13
-      description: 推荐使用服务端不透明会话；WebUI 返回安全 Cookie，桌面端可在响应中取得 Bearer token。最终返回形态待确认。
+      description: 服务端不透明会话。WebUI 设置 HttpOnly+Secure Cookie 和 CSRF Cookie；桌面端返回 Bearer Session Token。WebUI 系统管理员的 TTL 必须配置，未配置时返回 503。
       requestBody:
         required: true
         content:
@@ -143,17 +143,27 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          description: WebUI 系统管理员会话策略尚未配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/logout:
     post:
       tags: [Auth]
       operationId: logout
       summary: 注销当前会话
       x-decision-status: B-Q13
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
         '204':
           description: 已注销
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /auth/me:
     get:
       tags: [Auth]
@@ -192,6 +202,7 @@ paths:
       x-decision-status: B-Q13
       parameters:
         - $ref: '#/components/parameters/SessionId'
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
         '204':
           description: 已注销
@@ -207,6 +218,8 @@ paths:
       operationId: changePassword
       summary: 修改自己的密码
       x-decision-status: B-Q13
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -215,11 +228,13 @@ paths:
               $ref: '#/components/schemas/PasswordChangeRequest'
       responses:
         '204':
-          description: 已修改；其他会话是否失效待确认
+          description: 已修改；其他会话失效，当前会话保留
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
   /auth/ws-ticket:
@@ -272,8 +287,10 @@ paths:
       tags: [Users, Admin]
       operationId: createTeacher
       summary: 创建教师账号
-      description: 受保护管理 API；具体可调用角色受 Q09 约束。初始密码/临时密码交付方式待确认，操作必须审计。
+      description: 当前仅系统管理员可调用。未提供初始密码时服务端生成一次性临时密码；临时密码只在响应中显示。操作必须审计。
       x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -323,6 +340,7 @@ paths:
       x-decision-status: B-Q09
       parameters:
         - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -352,6 +370,7 @@ paths:
       x-decision-status: B-Q09
       parameters:
         - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -378,10 +397,11 @@ paths:
       tags: [Users, Admin]
       operationId: resetTeacherPassword
       summary: 管理员重置教师密码
-      description: B 类。临时密码只显示一次，不写日志；是否需要二次确认和交付方式待安全确认。
+      description: 临时密码只在响应中显示一次，不写日志；相关会话全部失效，必须强制修改密码。
       x-decision-status: B-Q13
       parameters:
         - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -403,6 +423,24 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /admin/users/{user_id}/revoke-sessions:
+    post:
+      tags: [Users, Admin]
+      operationId: revokeTeacherSessions
+      summary: 管理员撤销教师的全部会话
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: 已撤销全部会话
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /classes:
     get:
       tags: [Classes]
@@ -1352,6 +1390,14 @@ components:
         type: string
         minLength: 16
         maxLength: 100
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: Cookie 会话的变更请求必须与 cn_csrf Cookie 一致；Bearer 会话不需要
+      schema:
+        type: string
+        minLength: 16
   responses:
     BadRequest:
       description: 请求不合法
@@ -1468,6 +1514,11 @@ components:
           format: password
           minLength: 1
           maxLength: 512
+        client_type:
+          type: string
+          enum: [web_admin, desktop_teacher]
+          default: web_admin
+          description: web_admin 使用 Cookie + CSRF；desktop_teacher 返回 Bearer Token
     LoginResponse:
       type: object
       required: [user, session]
@@ -1478,7 +1529,10 @@ components:
           $ref: '#/components/schemas/SessionInfo'
         access_token:
           type: [string, 'null']
-          description: 桌面端 Bearer Session Token；WebUI 使用 HttpOnly Cookie 时可省略。TTL/CSRF 参数 PENDING（P03/P04）
+          description: 桌面端 Bearer Session Token；WebUI 使用 HttpOnly Cookie 时为 null。TTL/CSRF 参数 PENDING（P03/P04）
+        csrf_token:
+          type: [string, 'null']
+          description: WebUI Cookie 会话的 CSRF token；同时写入非 HttpOnly Cookie
     SessionInfo:
       type: object
       required: [id, created_at, client_type]
@@ -1681,6 +1735,9 @@ components:
             $ref: '#/components/schemas/RoleAssignment'
         must_change_password:
           type: boolean
+        temporary_password:
+          type: [string, 'null']
+          description: 创建账号时由服务端生成，仅在响应中显示一次；不写日志
         last_login_at:
           type: [string, 'null']
           format: date-time

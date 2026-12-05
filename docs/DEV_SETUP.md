@@ -39,6 +39,28 @@ Copy-Item ..\.env.example .env
 .venv\Scripts\python.exe -m pip freeze --exclude-editable > requirements.lock
 ```
 
+### 认证接口
+
+已实现：
+
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/me`
+- `GET /api/v1/auth/sessions`
+- `DELETE /api/v1/auth/sessions/{id}`
+- `PATCH /api/v1/auth/password`
+- 管理员账号 API：`/api/v1/admin/users` 及角色、密码重置、撤销会话接口
+
+WebUI 使用 HttpOnly + Secure Cookie（生产环境 Secure）和 CSRF Cookie；桌面端使用 Bearer Session Token。WebUI 系统管理员会话 TTL 仍为 PENDING（P03），未配置 `WEB_ADMIN_SESSION_TTL_MINUTES` 时系统管理员 WebUI 登录会返回 503，这是有意的安全保护。当前本地测试可在 `server/.env` 中临时设置：
+
+```text
+WEB_ADMIN_SESSION_TTL_MINUTES=60
+```
+
+该值只是本地测试占位，不是最终产品决定。
+
+Cookie 会话的变更请求需要把 `cn_csrf` Cookie 的值放入 `X-CSRF-Token` 请求头；Bearer 会话不需要。
+
 ### 首次管理员初始化
 
 必须在服务器本机执行，不提供公网初始化接口。交互式输入密码，不写入日志：
