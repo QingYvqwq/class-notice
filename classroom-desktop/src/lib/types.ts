@@ -95,6 +95,13 @@ export interface WsTicket {
   ws_url: string
 }
 
+export interface TeacherGrantCode {
+  enrollment_id: string
+  qr_payload: string
+  expires_at: string
+  status: 'pending' | 'bound' | 'expired' | 'revoked'
+}
+
 export interface SyncChange {
   cursor: number
   entity_type: string

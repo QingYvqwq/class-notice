@@ -5,6 +5,7 @@ import HistoryPanel from '@/components/HistoryPanel.vue'
 import ImageViewer from '@/components/ImageViewer.vue'
 import NoticeBoard from '@/components/NoticeBoard.vue'
 import PairingScreen from '@/components/PairingScreen.vue'
+import TeacherGrantDialog from '@/components/TeacherGrantDialog.vue'
 import { useClassroom } from '@/composables/useClassroom'
 import { api } from '@/lib/api'
 import {
@@ -40,6 +41,12 @@ const {
   viewerLoading,
   viewerError,
   mediaMessage,
+  grantDialogOpen,
+  grantCode,
+  grantQrDataUrl,
+  grantLoading,
+  grantError,
+  grantRemaining,
   viewerCanPrev,
   viewerCanNext,
   beginPairing,
@@ -48,6 +55,9 @@ const {
   closeViewer,
   previousImage,
   nextImage,
+  openGrantDialog,
+  closeGrantDialog,
+  generateGrantCode,
 } = useClassroom()
 
 const historyOpen = ref(false)
@@ -100,6 +110,9 @@ const apiBaseUrl = api.baseUrl
         <p class="class-line">{{ classLabel }}</p>
       </div>
       <div class="bar-right">
+        <button class="secondary-button compact" type="button" @click="openGrantDialog">
+          教师授权
+        </button>
         <div class="clock">
           <strong>{{ formatClock(now) }}</strong>
           <span>{{ dateText }}</span>
@@ -160,6 +173,17 @@ const apiBaseUrl = api.baseUrl
     :items="historyItems"
     @close="historyOpen = false"
     @open-images="openImages($event, false)"
+  />
+
+  <TeacherGrantDialog
+    v-if="grantDialogOpen"
+    :code="grantCode"
+    :qr-data-url="grantQrDataUrl"
+    :remaining-seconds="grantRemaining"
+    :loading="grantLoading"
+    :error="grantError"
+    @close="closeGrantDialog"
+    @refresh="generateGrantCode"
   />
 
   <ImageViewer

@@ -3,6 +3,11 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { ApiError, api, type NotificationCreateInput, type NotificationUpdateInput } from '@/lib/api'
 import { reconnectDelaySeconds } from '@/lib/backoff'
 import {
+  ensureDesktopNotifications,
+  pushDesktopNotification,
+} from '@/lib/desktop-notifications'
+import { parseDeviceBindPayload, parseTeacherGrantPayload } from '@/lib/grant'
+import {
   clearTeacherCredential,
   credentialStorageLabel,
   loadTeacherCredential,
@@ -26,6 +31,7 @@ import type {
   NotificationPriority,
   NotificationRevision,
   NotificationStatus,
+  NotificationStatusSummary,
   RealtimeEvent,
   SessionInfo,
 } from '@/lib/types'
@@ -85,6 +91,9 @@ export function useTeacher() {
   const revisions = ref<NotificationRevision[]>([])
   const revisionsLoading = ref(false)
   const revisionsError = ref<string | null>(null)
+  const statusSummary = ref<NotificationStatusSummary | null>(null)
+  const statusLoading = ref(false)
+  const statusError = ref<string | null>(null)
 
   const busy = ref(false)
   const toast = ref<ToastMessage | null>(null)
@@ -97,6 +106,14 @@ export function useTeacher() {
   const wsConnected = ref(false)
   const activity = ref<Record<number, ActivityItem[]>>({})
   const uploadProgress = ref<string | null>(null)
+
+  const grantDialogOpen = ref(false)
+  const grantBusy = ref(false)
+  const grantError = ref<string | null>(null)
+
+  const bindDialogOpen = ref(false)
+  const bindBusy = ref(false)
+  const bindError = ref<string | null>(null)
 
   const viewerOpen = ref(false)
   const viewerImages = ref<ViewerImage[]>([])
@@ -194,6 +211,15 @@ export function useTeacher() {
     classes.value = []
     sessions.value = []
     revisions.value = []
+    statusSummary.value = null
+    statusError.value = null
+    statusLoading.value = false
+    grantDialogOpen.value = false
+    grantBusy.value = false
+    grantError.value = null
+    bindDialogOpen.value = false
+    bindBusy.value = false
+    bindError.value = null
     activity.value = {}
     seenEventIds.clear()
     clearToast()
@@ -318,6 +344,7 @@ export function useTeacher() {
     phase.value = 'ready'
     authError.value = null
     startClock()
+    void ensureDesktopNotifications()
     await loadClasses()
     await loadNotifications()
     connectRealtime()
@@ -453,6 +480,25 @@ export function useTeacher() {
     }
   }
 
+  async function loadStatus(activeToken: string, notificationId: number): Promise<void> {
+    statusLoading.value = true
+    statusError.value = null
+    try {
+      const result = await api.getNotificationStatus(activeToken, notificationId)
+      if (selectedId.value === notificationId) {
+        statusSummary.value = result
+      }
+    } catch (error) {
+      if (!handleAuthError(error) && selectedId.value === notificationId) {
+        statusError.value = errorMessage(error, '无法加载通知状态')
+      }
+    } finally {
+      if (selectedId.value === notificationId) {
+        statusLoading.value = false
+      }
+    }
+  }
+
   async function selectNotification(notificationId: number): Promise<void> {
     const activeToken = token.value
     if (!activeToken) {
@@ -463,6 +509,9 @@ export function useTeacher() {
     detailLoading.value = true
     detailError.value = null
     revisions.value = []
+    statusSummary.value = null
+    statusError.value = null
+    statusLoading.value = true
     try {
       const result = await api.getNotification(activeToken, notificationId)
       upsertNotification(result)
@@ -474,6 +523,7 @@ export function useTeacher() {
     } finally {
       detailLoading.value = false
     }
+    await loadStatus(activeToken, notificationId)
   }
 
   async function refreshSelected(): Promise<void> {
@@ -495,6 +545,7 @@ export function useTeacher() {
     } finally {
       detailLoading.value = false
     }
+    await loadStatus(activeToken, notificationId)
   }
 
   async function createNotification(input: NotificationCreateInput): Promise<Notification | null> {
@@ -508,6 +559,7 @@ export function useTeacher() {
       upsertNotification(result)
       selectedId.value = result.id
       selected.value = result
+      void loadStatus(activeToken, result.id)
       notify('success', '草稿已创建，可继续上传图片或发布')
       return result
     } catch (error) {
@@ -531,6 +583,7 @@ export function useTeacher() {
       const result = await api.updateNotification(activeToken, current.id, input)
       upsertNotification(result)
       selected.value = result
+      void loadStatus(activeToken, result.id)
       notify('success', `已保存为版本 ${result.version}`)
       return result
     } catch (error) {
@@ -566,6 +619,7 @@ export function useTeacher() {
       const result = await api.publishNotification(activeToken, current.id, publishAt)
       upsertNotification(result)
       selected.value = result
+      void loadStatus(activeToken, result.id)
       notify(
         'success',
         result.status === 'draft' ? '已设置定时发布' : '通知已发布',
@@ -591,6 +645,7 @@ export function useTeacher() {
       const result = await api.revokeNotification(activeToken, current.id, reason)
       upsertNotification(result)
       selected.value = result
+      void loadStatus(activeToken, result.id)
       notify('success', '通知已撤销')
       await loadNotifications()
       return true
@@ -692,6 +747,105 @@ export function useTeacher() {
       notify('error', failures.join('；'))
     } else {
       notify('success', `已上传 ${uploaded} 张图片`)
+    }
+  }
+
+  function openGrantDialog(): void {
+    grantError.value = null
+    grantDialogOpen.value = true
+  }
+
+  function closeGrantDialog(): void {
+    if (grantBusy.value) {
+      return
+    }
+    grantDialogOpen.value = false
+    grantError.value = null
+  }
+
+  function openBindDialog(): void {
+    bindError.value = null
+    bindDialogOpen.value = true
+  }
+
+  function closeBindDialog(): void {
+    if (bindBusy.value) {
+      return
+    }
+    bindDialogOpen.value = false
+    bindError.value = null
+  }
+
+  async function bindClassroomDevice(
+    rawPayload: string,
+    classId: number,
+  ): Promise<boolean> {
+    const activeToken = token.value
+    if (!activeToken) {
+      return false
+    }
+    const parsed = parseDeviceBindPayload(rawPayload)
+    if (!parsed.ok) {
+      bindError.value = parsed.error
+      return false
+    }
+    bindBusy.value = true
+    bindError.value = null
+    try {
+      const result = await api.bindDevice(
+        activeToken,
+        parsed.enrollmentId,
+        parsed.pairingCode,
+        classId,
+      )
+      bindDialogOpen.value = false
+      notify('success', `设备已绑定到班级 #${result.class_id ?? classId}`)
+      await loadClasses()
+      return true
+    } catch (error) {
+      if (!handleAuthError(error)) {
+        const message = errorMessage(error, '绑定教室设备失败')
+        bindError.value = message
+        notify('error', message)
+      }
+      return false
+    } finally {
+      bindBusy.value = false
+    }
+  }
+
+  async function grantDeviceAccess(rawPayload: string): Promise<boolean> {
+    const activeToken = token.value
+    if (!activeToken) {
+      return false
+    }
+    const parsed = parseTeacherGrantPayload(rawPayload)
+    if (!parsed.ok) {
+      grantError.value = parsed.error
+      return false
+    }
+    grantBusy.value = true
+    grantError.value = null
+    try {
+      const result = await api.grantDeviceAccess(
+        activeToken,
+        parsed.enrollmentId,
+        parsed.pairingCode,
+      )
+      grantDialogOpen.value = false
+      notify('success', `已获得班级 #${result.class_id} 的设备授权`)
+      await loadClasses()
+      await loadNotifications()
+      return true
+    } catch (error) {
+      if (!handleAuthError(error)) {
+        const message = errorMessage(error, '设备授权失败')
+        grantError.value = message
+        notify('error', message)
+      }
+      return false
+    } finally {
+      grantBusy.value = false
     }
   }
 
@@ -871,8 +1025,37 @@ export function useTeacher() {
     }, WS_DEBOUNCE_MS)
   }
 
+  const DESKTOP_EVENT_LABEL: Record<string, string> = {
+    'notification.published': '通知已发布',
+    'notification.updated': '通知已更新',
+    'notification.revoked': '通知已撤销',
+    'notification.acknowledged': '通知已确认',
+    'notification.forwarded': '通知已转告',
+  }
+
+  function maybePushDesktopNotification(event: RealtimeEvent): void {
+    const label = DESKTOP_EVENT_LABEL[event.event_type]
+    const notificationId = event.payload.notification_id
+    if (!label || typeof notificationId !== 'number') {
+      return
+    }
+    if (!document.hidden && document.hasFocus()) {
+      return
+    }
+    const current = notifications.value.find((item) => item.id === notificationId)
+    const fallback = current?.title ?? `通知 #${notificationId}`
+    window.setTimeout(() => {
+      const latest = notifications.value.find((item) => item.id === notificationId)
+      void pushDesktopNotification(`班级通知 · ${label}`, latest?.title ?? fallback)
+    }, 600)
+  }
+
   function handleEvent(event: RealtimeEvent): void {
+    const firstSeen = !seenEventIds.has(event.event_id)
     addActivity(event)
+    if (firstSeen) {
+      maybePushDesktopNotification(event)
+    }
     if (event.event_type.startsWith('notification.')) {
       const notificationId = event.payload.notification_id
       scheduleListRefresh()
@@ -1036,6 +1219,9 @@ export function useTeacher() {
     revisions,
     revisionsLoading,
     revisionsError,
+    statusSummary,
+    statusLoading,
+    statusError,
     busy,
     toast,
     now,
@@ -1045,6 +1231,12 @@ export function useTeacher() {
     wsConnected,
     selectedActivity,
     uploadProgress,
+    grantDialogOpen,
+    grantBusy,
+    grantError,
+    bindDialogOpen,
+    bindBusy,
+    bindError,
     viewerOpen,
     viewerImages,
     viewerIndex,
@@ -1074,6 +1266,12 @@ export function useTeacher() {
     uploadFiles,
     loadRevisions,
     loadSessions,
+    openGrantDialog,
+    closeGrantDialog,
+    grantDeviceAccess,
+    openBindDialog,
+    closeBindDialog,
+    bindClassroomDevice,
     revokeSession,
     openViewer,
     closeViewer,

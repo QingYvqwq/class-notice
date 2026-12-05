@@ -3,6 +3,8 @@ import type {
   Attachment,
   ClassPage,
   CurrentUser,
+  DeviceInfo,
+  DeviceTeacherGrant,
   ForwardResult,
   LoginResponse,
   Notification,
@@ -10,6 +12,7 @@ import type {
   NotificationPage,
   NotificationPriority,
   NotificationRevisionPage,
+  NotificationStatusSummary,
   SessionList,
   WsTicket,
 } from './types'
@@ -241,6 +244,13 @@ export class TeacherApi {
     )
   }
 
+  getNotificationStatus(token: string, notificationId: number): Promise<NotificationStatusSummary> {
+    return this.request<NotificationStatusSummary>(
+      `/api/v1/notifications/${notificationId}/status`,
+      { token },
+    )
+  }
+
   acknowledge(
     token: string,
     notificationId: number,
@@ -306,6 +316,37 @@ export class TeacherApi {
       method: 'POST',
       token,
     })
+  }
+
+  bindDevice(
+    token: string,
+    enrollmentId: string,
+    pairingCode: string,
+    classId: number,
+  ): Promise<DeviceInfo> {
+    return this.request<DeviceInfo>(
+      `/api/v1/device-enrollments/${encodeURIComponent(enrollmentId)}/bind`,
+      {
+        method: 'POST',
+        token,
+        json: { pairing_code: pairingCode, class_id: classId },
+      },
+    )
+  }
+
+  grantDeviceAccess(
+    token: string,
+    enrollmentId: string,
+    pairingCode: string,
+  ): Promise<DeviceTeacherGrant> {
+    return this.request<DeviceTeacherGrant>(
+      `/api/v1/device-enrollments/${encodeURIComponent(enrollmentId)}/grant-teacher`,
+      {
+        method: 'POST',
+        token,
+        json: { pairing_code: pairingCode },
+      },
+    )
   }
 }
 
