@@ -298,6 +298,42 @@ class AcknowledgementOut(BaseModel):
     confirmed_at: str
 
 
+class NotificationVersionStatus(BaseModel):
+    version: int
+    revision_created_at: str
+    delivered_count: int = 0
+    displayed_count: int = 0
+    first_delivered_at: str | None = None
+    last_delivered_at: str | None = None
+    first_displayed_at: str | None = None
+    last_displayed_at: str | None = None
+    acknowledged_by: int | None = None
+    acknowledged_by_name: str | None = None
+    acknowledged_at: str | None = None
+    forwarded_count: int = 0
+    first_forwarded_at: str | None = None
+    last_forwarded_at: str | None = None
+    forwarded_by: int | None = None
+    forwarded_by_name: str | None = None
+
+
+class NotificationStatusEventOut(BaseModel):
+    kind: Literal["delivered", "displayed", "acknowledged", "forwarded"]
+    notification_version: int
+    occurred_at: str
+    actor_id: int | None = None
+    actor_name: str | None = None
+    device_id: int | None = None
+    device_name: str | None = None
+
+
+class NotificationStatusOut(BaseModel):
+    notification_id: int
+    current_version: int
+    versions: list[NotificationVersionStatus]
+    timeline: list[NotificationStatusEventOut]
+
+
 class ForwardRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
