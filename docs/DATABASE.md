@@ -1,6 +1,6 @@
 # 数据库设计准备稿
 
-本文件不是最终 ERD。架构阶段必须输出实体关系图、字段字典、索引和迁移策略。
+本文件不是最终 ERD。架构阶段必须输出实体关系图、字段字典、索引和迁移策略。当前仓库尚无数据库结构或迁移文件，本文内容不代表已经实现。
 
 ## 建议核心实体
 - users：教师账号
@@ -17,7 +17,7 @@
 - notification_reviews：审核记录（预留；V1 不启用）
 - notification_events：送达、展示、确认、转告等事件
 - notification_attachments：附件元数据
-- sessions：登录会话/设备登录记录（实现方式可调整）
+- sessions：登录会话/设备登录记录（认证/会话实现方式待架构决策，可调整）
 - audit_logs：审计日志
 - sync_cursors：同步游标/版本
 - system_settings：系统配置
