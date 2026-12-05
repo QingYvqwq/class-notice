@@ -310,6 +310,14 @@ def revoke_device(db: DbSession, *, device: ClassroomDevice, actor: User) -> Dev
         .where(DeviceCredential.device_id == device.id, DeviceCredential.status == "active")
         .values(status="revoked", revoked_at=now)
     )
+    db.execute(
+        update(DeviceTeacherGrantModel)
+        .where(
+            DeviceTeacherGrantModel.device_id == device.id,
+            DeviceTeacherGrantModel.status == "active",
+        )
+        .values(status="revoked", revoked_at=now, revoked_by=actor.id)
+    )
     db.add(
         DeviceBindingEvent(
             device_id=device.id,
@@ -358,6 +366,14 @@ def create_repair_enrollment(
         update(DeviceCredential)
         .where(DeviceCredential.device_id == device.id, DeviceCredential.status == "active")
         .values(status="revoked", revoked_at=now)
+    )
+    db.execute(
+        update(DeviceTeacherGrantModel)
+        .where(
+            DeviceTeacherGrantModel.device_id == device.id,
+            DeviceTeacherGrantModel.status == "active",
+        )
+        .values(status="revoked", revoked_at=now, revoked_by=actor.id)
     )
     db.add(
         DeviceBindingEvent(
