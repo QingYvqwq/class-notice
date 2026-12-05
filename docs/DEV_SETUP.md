@@ -85,6 +85,16 @@ PAIRING_CODE_TTL_SECONDS=600
 
 设备的 enrollment secret 在绑定时作为设备 Bearer 凭证使用；服务端只保存其摘要，不保存明文。教师授权持续到管理员撤权或账号停用，不设自动到期。
 
+### 通知事件
+
+已实现：
+
+- `POST /api/v1/notifications/{id}/events`：设备用 Bearer 凭证上报 delivered/displayed。
+- `POST /api/v1/notifications/{id}/acknowledge`：教师确认；服务端按通知版本只记录首次确认者。
+- `POST /api/v1/notifications/{id}/forward`：只有该版本首次确认者可以转告。
+- 写事件接口必须提供 `Idempotency-Key` 请求头；重复键返回原结果或冲突。
+- 修改通知后旧版本确认记录保留；新版本可以被重新首次确认。
+
 ### 通知核心
 
 已实现：

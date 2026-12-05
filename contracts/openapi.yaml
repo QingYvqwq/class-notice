@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.3.3-phase2.4
+  version: 0.3.5-phase2.5
   description: |
-    V1 阶段 2.4 实现后的 REST 契约。认证、会话、账号、班级范围、设备绑定、教师设备授权和通知核心生命周期已落地；事件、附件、同步仍是设计稿。
+    V1 阶段 2.5 实现后的 REST 契约。认证、账号、设备、教师授权、通知生命周期、送达/展示事件、首次确认和转告已落地；附件、同步和 WebSocket 仍是设计稿。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
@@ -1021,6 +1021,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/NotificationId'
         - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
         '200':
           description: 确认成功
