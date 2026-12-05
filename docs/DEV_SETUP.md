@@ -374,6 +374,27 @@ npm test
 
 测试运行器会初始化临时 SQLite 数据库、构建并启动教师端/教室端预览和真实 API，然后使用系统 Edge 执行 Playwright 测试。默认占用 8000/5174/5175 端口；运行产物写入 `e2e/.runtime`、`test-results`，不提交 Git。未安装 Edge 时需改用 Playwright Chromium。
 
+## 5.2 Android 教师端
+
+```powershell
+cd android-teacher
+# JDK 17；Android SDK Platform 36 + Build-Tools 36
+$env:ANDROID_HOME = "C:\path\to\android-sdk"
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest
+```
+
+- Debug 默认 API：`http://10.0.2.2:8000`（模拟器访问宿主机）。
+- 覆盖：`-PclassNoticeApiBaseUrl=http://<host>:8000`。
+- Release 没有默认服务器地址，必须传 HTTPS：`-PclassNoticeApiBaseUrl=https://<域名>`。
+- Debug 允许明文 HTTP；release 不允许。生产必须 HTTPS/WSS。
+- 会话 token 使用 Android Keystore AES-GCM 加密存储；不使用普通 SharedPreferences 明文。
+- APK：`android-teacher/app/build/outputs/apk/debug/app-debug.apk`。
+
+阶段 1 已实现登录、强制改密、会话恢复、注销、角色/范围读取和班级展示。通知、发布、确认/转告、二维码和实时同步在后续阶段接入。
+
+设备验证限制：当前开发机 Android SDK/AVD 已安装，但固件虚拟化未启用（`Virtualization Enabled In Firmware: No`），模拟器无法启动；也没有连接真实 Android 设备。因此 APK 编译、JVM 单元测试和真实 API 会话层集成测试已完成，但 UI 登录闭环尚未在设备/模拟器上验收。启用 VT-x/AMD-V 或连接设备后按 `android-teacher/README.md` 的手工清单验证。
+
 ## 6. 当前阶段边界
 
 - 阶段 2 服务端已实现认证、班级、设备绑定、通知生命周期、版本、确认/转告、附件、同步、WebSocket 和审计。
@@ -381,6 +402,7 @@ npm test
 - 阶段 4 教师端已实现登录、强制改密、会话、通知生命周期、附件、确认/转告、状态读取、首次设备绑定、教师设备授权、模板、托盘和 Windows 系统通知。
 - 阶段 5 已完成 SQLite/MySQL 全量测试（各 38 passed）、MySQL 迁移 up/down/up、数据库+附件备份恢复演练和可重复 Playwright 主链路测试；详见 `docs/PHASE5_TEST_REPORT.md`。
 - 管理 WebUI 登录/管理页面仍未接入；不得把当前静态骨架当作已完成功能。
+- Android 教师端已建立 Kotlin + Compose 工程并完成阶段 1 登录/安全会话；通知等业务尚未接入，设备 UI 验收受固件虚拟化限制。
 - 通知状态读取接口 `GET /api/v1/notifications/{id}/status` 已加入契约并通过测试；契约版本更新为 0.4.0-phase4。
 - 摄像头扫码、Windows 系统通知、真实教室硬件/校园网络和 HTTPS/WSS 生产部署仍需目标环境验收；浏览器开发模式不能代表生产安全存储。
 - 运行时 WebSocket 依赖 `websockets`，已加入 `server/pyproject.toml` 和 `requirements.lock`。
