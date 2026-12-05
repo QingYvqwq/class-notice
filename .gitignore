@@ -47,6 +47,7 @@ coverage/
 
 # Rust / Tauri
 target/
+**/src-tauri/gen/
 
 # Local databases and backups
 *.db
