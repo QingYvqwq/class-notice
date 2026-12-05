@@ -1,54 +1,178 @@
 <script setup lang="ts">
-import { localCacheStatusText } from '@/lib/local-cache'
+import { computed, ref } from 'vue'
 
-const phase = '阶段 1 · 工程骨架'
-const connectionState = '未连接'
+import HistoryPanel from '@/components/HistoryPanel.vue'
+import ImageViewer from '@/components/ImageViewer.vue'
+import NoticeBoard from '@/components/NoticeBoard.vue'
+import PairingScreen from '@/components/PairingScreen.vue'
+import { useClassroom } from '@/composables/useClassroom'
+import { api } from '@/lib/api'
+import {
+  formatClock,
+  formatDateTimeFull,
+  formatRelativeSync,
+} from '@/lib/notification-logic'
+
+const {
+  phase,
+  pairingError,
+  syncError,
+  enrollment,
+  qrDataUrl,
+  enrollmentRemaining,
+  classId,
+  devicePublicId,
+  mainNotification,
+  secondaryNotifications,
+  historyItems,
+  hasCachedNotifications,
+  cacheLabel,
+  storageLabel,
+  now,
+  online,
+  realtime,
+  syncing,
+  lastSyncAt,
+  viewerOpen,
+  viewerImages,
+  viewerIndex,
+  viewerTitle,
+  viewerLoading,
+  viewerError,
+  mediaMessage,
+  viewerCanPrev,
+  viewerCanNext,
+  beginPairing,
+  retrySync,
+  openImages,
+  closeViewer,
+  previousImage,
+  nextImage,
+} = useClassroom()
+
+const historyOpen = ref(false)
+
+const networkLabel = computed(() => (online.value ? '网络在线' : '网络离线'))
+const realtimeLabel = computed(() => (realtime.value ? '实时已连接' : '实时重连中'))
+const syncLabel = computed(() => {
+  if (syncing.value) {
+    return '正在同步'
+  }
+  if (syncError.value) {
+    return '同步异常'
+  }
+  return formatRelativeSync(lastSyncAt.value, now.value)
+})
+const classLabel = computed(() =>
+  classId.value != null ? `班级 #${classId.value}` : '未绑定班级',
+)
+const dateText = computed(() => formatDateTimeFull(now.value).split(' ')[0] ?? '')
+const deviceShort = computed(() =>
+  devicePublicId.value ? devicePublicId.value.slice(0, 8) : '—',
+)
+const apiBaseUrl = api.baseUrl
 </script>
 
 <template>
-  <div class="screen">
+  <div v-if="phase === 'boot'" class="boot-screen">
+    <span class="spinner" aria-hidden="true" />
+    <h1>正在读取设备状态</h1>
+    <p>检查设备凭证与本地缓存…</p>
+  </div>
+
+  <PairingScreen
+    v-else-if="phase !== 'active'"
+    :phase="phase"
+    :qr-data-url="qrDataUrl"
+    :enrollment="enrollment"
+    :remaining-seconds="enrollmentRemaining"
+    :error="pairingError"
+    :storage-label="storageLabel"
+    :cache-label="cacheLabel"
+    @pair="beginPairing"
+  />
+
+  <div v-else class="screen">
     <header class="bar">
-      <div>
+      <div class="brand">
         <p class="eyebrow">Class Notice</p>
         <h1>班级信息教室端</h1>
+        <p class="class-line">{{ classLabel }}</p>
       </div>
-      <div class="bar-status">
-        <span class="dot" aria-hidden="true" />
-        <span>{{ connectionState }}</span>
+      <div class="bar-right">
+        <div class="clock">
+          <strong>{{ formatClock(now) }}</strong>
+          <span>{{ dateText }}</span>
+        </div>
+        <div class="status-group">
+          <span class="status-pill" :class="online ? 'status-ok' : 'status-bad'">
+            <span class="dot" aria-hidden="true" />
+            {{ networkLabel }}
+          </span>
+          <span class="status-pill" :class="realtime ? 'status-ok' : 'status-warn'">
+            <span class="dot" aria-hidden="true" />
+            {{ realtimeLabel }}
+          </span>
+          <span class="status-pill" :class="syncError ? 'status-bad' : 'status-neutral'">
+            {{ syncLabel }}
+          </span>
+        </div>
       </div>
     </header>
 
-    <main class="stage">
-      <section class="notice-panel">
-        <p class="label">设备状态</p>
-        <h2>设备尚未配对</h2>
-        <p>
-          配对二维码、设备凭证、通知同步和离线展示将在阶段 3 接入。当前骨架不会显示二维码，也不会伪造离线通知。
-        </p>
-      </section>
+    <div v-if="!online" class="banner offline-banner" role="status">
+      <strong>网络离线</strong>
+      <span>正在展示本地缓存；每条通知不再额外提示过期，恢复网络后自动同步。</span>
+    </div>
+    <div v-else-if="syncError" class="banner warning-banner" role="alert">
+      <strong>同步异常</strong>
+      <span>{{ syncError }}</span>
+      <button class="text-button" type="button" @click="retrySync">重新同步</button>
+    </div>
 
-      <section class="side">
-        <h2>系统状态</h2>
-        <dl>
-          <div>
-            <dt>在线状态</dt>
-            <dd>未连接</dd>
-          </div>
-          <div>
-            <dt>当前班级</dt>
-            <dd>未绑定</dd>
-          </div>
-          <div>
-            <dt>本地缓存</dt>
-            <dd>{{ localCacheStatusText() }}</dd>
-          </div>
-        </dl>
-      </section>
+    <main class="stage">
+      <NoticeBoard
+        :main="mainNotification"
+        :secondary="secondaryNotifications"
+        :now="now"
+        :syncing="syncing"
+        :sync-error="syncError"
+        :has-cache="hasCachedNotifications"
+        :media-message="mediaMessage"
+        :online="online"
+        @retry="retrySync"
+        @open-history="historyOpen = true"
+        @open-images="openImages($event, false)"
+      />
     </main>
 
     <footer class="footer">
-      <span>{{ phase }}</span>
-      <span>只读展示终端 · 不提供编辑功能</span>
+      <span>阶段 3 · 只读展示终端</span>
+      <span>{{ cacheLabel }}</span>
+      <span>凭证：{{ storageLabel }}</span>
+      <span>设备 {{ deviceShort }}</span>
+      <span class="footer-api">API {{ apiBaseUrl }}</span>
     </footer>
   </div>
+
+  <HistoryPanel
+    v-if="phase === 'active' && historyOpen"
+    :items="historyItems"
+    @close="historyOpen = false"
+    @open-images="openImages($event, false)"
+  />
+
+  <ImageViewer
+    v-if="viewerOpen"
+    :images="viewerImages"
+    :index="viewerIndex"
+    :title="viewerTitle"
+    :loading="viewerLoading"
+    :error="viewerError"
+    :can-prev="viewerCanPrev"
+    :can-next="viewerCanNext"
+    @close="closeViewer"
+    @prev="previousImage"
+    @next="nextImage"
+  />
 </template>
