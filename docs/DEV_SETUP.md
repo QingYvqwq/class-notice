@@ -1,6 +1,6 @@
 # 本地开发环境
 
-本文件说明阶段 1 的工程骨架如何启动、迁移和测试。当前没有业务功能，页面和接口只展示真实状态，不模拟业务数据。
+本文件说明当前仓库如何启动、迁移和测试。阶段 2 的服务端核心链路和阶段 3 的教室端 Web 部分已接入真实 API；教师端与管理 WebUI 仍未完成业务接入。页面不模拟登录成功、通知列表或设备状态。
 
 ## 1. 前置条件
 
@@ -211,32 +211,68 @@ npm run build
 
 ## 4. 教师端与教室端
 
-Web 前端开发：
+### 教室端（阶段 3）
+
+教室端 Web 部分已接入真实设备配对、通知同步、WebSocket、心跳、附件和本地缓存。
+
+```powershell
+cd classroom-desktop
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+默认开发地址：`http://127.0.0.1:5175`。`VITE_API_BASE_URL` 默认是 `http://127.0.0.1:8000`。
+
+服务端 `CORS_ORIGINS` 必须包含教室端开发地址和 Tauri WebView origin，例如：
+
+```text
+CORS_ORIGINS=http://127.0.0.1:5175,http://localhost:5175,http://tauri.localhost,tauri://localhost
+```
+
+启动后：
+
+1. 点击“生成配对二维码”。
+2. 当前班主任通过教师端扫描二维码，并调用 `POST /api/v1/device-enrollments/{id}/bind` 完成绑定。
+3. 教室端轮询到 `bound` 后使用 enrollment secret 作为设备 Bearer 凭证，开始心跳、WebSocket 和 HTTP 同步。
+4. 通知到达后自动展示；重要通知有本地合成提示音；紧急通知持续到教师确认或撤销。
+5. 图片在当前版本附件全部接收后自动打开应用内查看器，支持上一张/下一张、方向键和 Esc；多条通知同时触发图片时的排队策略仍为 PENDING（P07）。
+
+本地缓存与凭证：
+
+- Tauri 运行时尝试使用 `tauri-plugin-sql` 的 SQLite 缓存，并通过 Rust `keyring` 写入 Windows 凭据管理器。
+- 浏览器开发模式使用 IndexedDB 缓存和 `localStorage` 凭证，界面会明确标注“开发模式，非生产安全存储”。不能把浏览器回退当作生产安全方案。
+- 缓存只保存本班通知、历史、同步游标和已上报事件幂等键；同步失败时保留现有缓存。
+
+检查：
+
+```powershell
+npm run typecheck
+npm test
+npm run build
+```
+
+测试覆盖通知有效期/主展示区排序、时间解析、重连退避和缓存损坏恢复；WebSocket、离线缓存、实时推送、确认结束展示、设备撤权与重新配对已使用真实服务端和 Edge 无头浏览器做过联调验证。
+
+### 教师端
 
 ```powershell
 cd teacher-desktop
 npm install
 npm run dev
-
-cd ..\classroom-desktop
-npm install
-npm run dev
-```
-
-构建检查：
-
-```powershell
 npm run build
 ```
 
-Tauri 桌面壳：
+教师端目前仍是阶段 1 静态骨架，业务接入属于后续阶段。
+
+### Tauri 桌面壳
 
 ```powershell
 npm run tauri dev
 npm run tauri build
 ```
 
-首次运行前需要安装 Rust 和 MSVC Build Tools；当前环境尚未满足，因此上述两条命令未执行。安装完成后先运行：
+首次运行前需要安装 Rust 和 MSVC Build Tools；当前环境尚未满足，因此上述两条命令未执行，教室端 Rust 代码（`keyring` 与 `tauri-plugin-sql`）也尚未编译验证。安装完成后先运行：
 
 ```powershell
 npm run tauri -- info
@@ -257,8 +293,9 @@ FLUSH PRIVILEGES;
 
 ## 6. 当前阶段边界
 
-- 不实现登录、通知、设备绑定、WebSocket 和业务同步。
-- 不模拟登录成功、通知列表或设备状态。
-- 页面显示的服务端状态来自真实 `/health/ready`。
-- 业务模块按 `docs/IMPLEMENTATION_PLAN.md` 的阶段 2～4 接入。
-- PENDING 参数通过配置或明确未实现返回，不写死。
+- 阶段 2 服务端已实现认证、班级、设备绑定、通知生命周期、版本、确认/转告、附件、同步、WebSocket 和审计。
+- 阶段 3 教室端 Web 部分已实现真实配对、凭证、缓存、同步、实时事件、心跳、送达/展示上报和图片查看器。
+- 教师端业务界面和管理 WebUI 登录/管理页面仍未接入；不得把当前静态骨架当作已完成功能。
+- Tauri 桌面壳未编译验证；浏览器开发模式不能代表生产安全存储。
+- 运行时 WebSocket 依赖 `websockets`，已加入 `server/pyproject.toml` 和 `requirements.lock`。
+- PENDING 参数通过配置或明确未实现返回，不写死：P01 最大有效期、P02 二维码 TTL、P03 WebUI TTL、P04 CSRF/Origin 最终策略、P05 Windows token 轮换、P06 管理员登录策略、P07 多通知图片排队、Q03 紧急提示音、Q06 图片格式等。
