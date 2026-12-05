@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # these are implementation defaults and are configurable.
     login_rate_limit_attempts: int = Field(default=5, ge=1)
     login_rate_limit_window_seconds: int = Field(default=300, ge=1)
+    enrollment_rate_limit_attempts: int = Field(default=10, ge=1)
+    enrollment_rate_limit_window_seconds: int = Field(default=60, ge=1)
     session_cookie_name: str = "cn_session"
     csrf_cookie_name: str = "cn_csrf"
 

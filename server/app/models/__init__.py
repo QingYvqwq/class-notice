@@ -1,6 +1,13 @@
 """Import all models so Alembic sees complete metadata."""
 
 from app.models.audit import AuditLog
+from app.models.device import (
+    ClassroomDevice,
+    DeviceBindingEvent,
+    DeviceCredential,
+    DevicePairingCode,
+    DeviceTeacherGrant,
+)
 from app.models.identity import (
     Permission,
     PermissionScope,
@@ -16,6 +23,11 @@ from app.models.system import SystemSetting
 __all__ = [
     "AuditLog",
     "ClassroomClass",
+    "ClassroomDevice",
+    "DeviceBindingEvent",
+    "DeviceCredential",
+    "DevicePairingCode",
+    "DeviceTeacherGrant",
     "Grade",
     "Permission",
     "PermissionScope",

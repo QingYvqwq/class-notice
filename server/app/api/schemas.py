@@ -113,3 +113,62 @@ class PasswordResetResponse(BaseModel):
     user_id: int
     temporary_password: str
     must_change_password: bool
+
+
+class ClassOut(BaseModel):
+    id: int
+    school_id: int
+    grade_id: int
+    homeroom_teacher_id: int | None = None
+    name: str
+    status: UserStatus
+
+
+class ClassPage(BaseModel):
+    items: list[ClassOut]
+    page: PageMeta
+
+
+class ClassUpdateRequest(BaseModel):
+    homeroom_teacher_id: int | None = None
+
+
+class DeviceEnrollmentRequest(BaseModel):
+    installation_id: str = Field(min_length=8, max_length=100)
+    app_version: str | None = Field(default=None, max_length=50)
+    hardware_info: dict | None = None
+
+
+class DeviceEnrollmentSession(BaseModel):
+    enrollment_id: str
+    qr_payload: str
+    expires_at: str
+    status: Literal["pending", "bound", "expired", "revoked"]
+    enrollment_secret: str
+
+
+class DeviceOut(BaseModel):
+    id: int
+    public_id: str
+    class_id: int | None = None
+    status: Literal["unbound", "active", "revoked"]
+    label: str | None = None
+    app_version: str | None = None
+    last_seen_at: str | None = None
+    created_at: str
+
+
+class DeviceEnrollmentStatus(BaseModel):
+    enrollment_id: str
+    status: Literal["pending", "bound", "expired", "revoked"]
+    device: DeviceOut | None = None
+
+
+class DeviceBindRequest(BaseModel):
+    pairing_code: str = Field(min_length=8, max_length=200)
+    class_id: int
+
+
+class DevicePage(BaseModel):
+    items: list[DeviceOut]
+    page: PageMeta

@@ -37,6 +37,9 @@ class LoginRateLimiter:
     def record_failure(self, key: str) -> None:
         self._events[key].append(time.monotonic())
 
+    def record_event(self, key: str) -> None:
+        self._events[key].append(time.monotonic())
+
     def reset(self, key: str) -> None:
         self._events.pop(key, None)
 
@@ -45,6 +48,7 @@ class LoginRateLimiter:
 
 
 _limiter: LoginRateLimiter | None = None
+_enrollment_limiter: LoginRateLimiter | None = None
 
 
 def get_login_limiter(attempts: int, window_seconds: int) -> LoginRateLimiter:
@@ -52,3 +56,14 @@ def get_login_limiter(attempts: int, window_seconds: int) -> LoginRateLimiter:
     if _limiter is None or _limiter.attempts != attempts or _limiter.window_seconds != window_seconds:
         _limiter = LoginRateLimiter(attempts, window_seconds)
     return _limiter
+
+
+def get_enrollment_limiter(attempts: int, window_seconds: int) -> LoginRateLimiter:
+    global _enrollment_limiter
+    if (
+        _enrollment_limiter is None
+        or _enrollment_limiter.attempts != attempts
+        or _enrollment_limiter.window_seconds != window_seconds
+    ):
+        _enrollment_limiter = LoginRateLimiter(attempts, window_seconds)
+    return _enrollment_limiter
