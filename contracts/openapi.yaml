@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: 班级信息传递平台 API
-  version: 0.2.0-phase0
+  version: 0.3.0-phase2.1
   description: |
-    V1 阶段 0 审计后的 REST 契约。
+    V1 阶段 2.1 实现后的 REST 契约。认证、会话和账号管理已落地；其余模块仍是设计稿。
 
     每个 operation 使用 x-decision-status 标记：
     - A / CONFIRMED：业务规则已确认，可作为冻结基础。
