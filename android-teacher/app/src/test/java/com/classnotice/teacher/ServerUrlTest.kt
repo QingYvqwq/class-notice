@@ -9,14 +9,14 @@ import org.junit.Test
 class ServerUrlTest {
     @Test
     fun packagedDefaultIsThePilotHttpsEndpoint() {
-        assertEquals("https://class.qingyv.top:51443", DEFAULT_SERVER_URL)
+        assertEquals("https://113.207.105.205:51443", DEFAULT_SERVER_URL)
     }
 
     @Test
     fun normalizesHttpsAndTrailingSlash() {
         assertEquals(
-            "https://class.qingyv.top:51443",
-            normalizeServerUrl(" https://class.qingyv.top:51443/ "),
+            "https://113.207.105.205:51443",
+            normalizeServerUrl(" https://113.207.105.205:51443/ "),
         )
     }
 
