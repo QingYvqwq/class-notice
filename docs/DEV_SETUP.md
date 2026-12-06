@@ -336,6 +336,9 @@ WebSocket 显示“实时已连接”，教室端成功生成配对二维码。W
 - admin-web 是浏览器页面，无法自动把证书加入浏览器信任；访问时仍需处理自签名证书警告。
 - 桌面端跨域依赖服务端 `CORS_ORIGINS` 包含 `http://tauri.localhost`、
   `https://tauri.localhost` 和 `tauri://localhost`。
+- 更换服务器 IP 或重新签发证书时，必须同步更新两个桌面端的
+  `additionalBrowserArgs` SPKI、Android 的 `class_notice_ip.pem`、
+  `network_security_config.xml` 中的域名以及客户端默认地址；否则客户端会拒绝连接。
 
 ## 5. MySQL 与备份
 
