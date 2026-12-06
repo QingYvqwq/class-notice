@@ -1,5 +1,7 @@
 # 部署与运维文档（待实施）
 
+> Docker/Ubuntu 的逐项审计与操作清单见 `docs/deployment/DOCKER_UBUNTU_DEPLOYMENT_CHECKLIST.md`。该清单明确指出：仓库当前没有 Dockerfile/Compose/Nginx 实现，相关拓扑为 PROPOSED，不能直接用于生产。
+
 > 实施状态说明：服务端、教师端和教室端业务代码已实现，阶段 5 已完成本机集成、MySQL 迁移和备份恢复演练；Ubuntu/Nginx/systemd 生产部署尚未执行。本文部署条目仍是目标要求，不代表已经上线。
 
 ## 试点服务器
