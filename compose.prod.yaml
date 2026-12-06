@@ -1,0 +1,48 @@
+name: class-notice
+
+services:
+  api:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        APT_MIRROR: ${APT_MIRROR:-}
+    image: class-notice-api:${IMAGE_TAG:-pilot}
+    container_name: class-notice-api
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    ports:
+      - "${API_BIND_IP:-127.0.0.1}:${API_PORT:-8000}:8000"
+    volumes:
+      - "${ATTACHMENTS_HOST_DIR:-/opt/class-notice/attachments}:/data/attachments"
+      - "${BACKUPS_HOST_DIR:-/opt/class-notice/backups}:/backups"
+    networks:
+      - app
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migrate:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        APT_MIRROR: ${APT_MIRROR:-}
+    image: class-notice-api:${IMAGE_TAG:-pilot}
+    profiles: ["tools"]
+    env_file: .env
+    command: ["alembic", "upgrade", "head"]
+    networks:
+      - app
+
+networks:
+  app:
+    name: ${EXTERNAL_NETWORK:-1panel-network}
+    external: true
