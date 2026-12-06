@@ -17,7 +17,7 @@ import type {
   WsTicket,
 } from './types'
 
-const DEFAULT_BASE_URL = 'http://127.0.0.1:8000'
+const DEFAULT_BASE_URL = 'https://113.207.105.205:51443'
 
 export class ApiError extends Error {
   readonly status: number
