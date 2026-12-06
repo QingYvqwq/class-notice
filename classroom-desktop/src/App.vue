@@ -7,7 +7,6 @@ import NoticeBoard from '@/components/NoticeBoard.vue'
 import PairingScreen from '@/components/PairingScreen.vue'
 import TeacherGrantDialog from '@/components/TeacherGrantDialog.vue'
 import { useClassroom } from '@/composables/useClassroom'
-import { api } from '@/lib/api'
 import {
   formatClock,
   formatDateTimeFull,
@@ -18,6 +17,12 @@ const {
   phase,
   pairingError,
   syncError,
+  serverUrl,
+  packagedServerUrl,
+  serverSettingsOpen,
+  serverTestBusy,
+  serverMessage,
+  serverMessageKind,
   enrollment,
   qrDataUrl,
   enrollmentRemaining,
@@ -50,6 +55,10 @@ const {
   viewerCanPrev,
   viewerCanNext,
   beginPairing,
+  toggleServerSettings,
+  testServerUrl,
+  saveServerUrl,
+  resetServerUrl,
   retrySync,
   openImages,
   closeViewer,
@@ -80,7 +89,6 @@ const dateText = computed(() => formatDateTimeFull(now.value).split(' ')[0] ?? '
 const deviceShort = computed(() =>
   devicePublicId.value ? devicePublicId.value.slice(0, 8) : '—',
 )
-const apiBaseUrl = api.baseUrl
 </script>
 
 <template>
@@ -99,7 +107,17 @@ const apiBaseUrl = api.baseUrl
     :error="pairingError"
     :storage-label="storageLabel"
     :cache-label="cacheLabel"
+    :server-url="serverUrl"
+    :default-server-url="packagedServerUrl"
+    :server-settings-open="serverSettingsOpen"
+    :server-test-busy="serverTestBusy"
+    :server-message="serverMessage"
+    :server-message-kind="serverMessageKind"
     @pair="beginPairing"
+    @toggle-server-settings="toggleServerSettings"
+    @test-server="testServerUrl"
+    @save-server="saveServerUrl"
+    @reset-server="resetServerUrl"
   />
 
   <div v-else class="screen">
@@ -164,7 +182,7 @@ const apiBaseUrl = api.baseUrl
       <span>{{ cacheLabel }}</span>
       <span>凭证：{{ storageLabel }}</span>
       <span>设备 {{ deviceShort }}</span>
-      <span class="footer-api">API {{ apiBaseUrl }}</span>
+      <span class="footer-api">API {{ serverUrl }}</span>
     </footer>
   </div>
 

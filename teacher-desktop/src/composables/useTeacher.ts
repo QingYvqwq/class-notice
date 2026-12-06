@@ -8,6 +8,14 @@ import {
 } from '@/lib/desktop-notifications'
 import { parseDeviceBindPayload, parseTeacherGrantPayload } from '@/lib/grant'
 import {
+  clearPersistedServerUrl,
+  loadServerUrl,
+  normalizeServerUrl,
+  PACKAGED_SERVER_URL,
+  persistServerUrl,
+  testServerConnection,
+} from '@/lib/server-config'
+import {
   clearTeacherCredential,
   credentialStorageLabel,
   loadTeacherCredential,
@@ -75,6 +83,13 @@ export function useTeacher() {
   const authBusy = ref(false)
   const authError = ref<string | null>(null)
   const passwordError = ref<string | null>(null)
+
+  const serverUrl = ref(loadServerUrl())
+  const packagedServerUrl = PACKAGED_SERVER_URL
+  const serverSettingsOpen = ref(false)
+  const serverTestBusy = ref(false)
+  const serverMessage = ref<string | null>(null)
+  const serverMessageKind = ref<'success' | 'error' | 'info'>('info')
 
   const classes = ref<ClassInfo[]>([])
   const selectedClassId = ref<number | null>(null)
@@ -181,6 +196,56 @@ export function useTeacher() {
 
   function clearPasswordError(): void {
     passwordError.value = null
+  }
+
+  function toggleServerSettings(): void {
+    serverSettingsOpen.value = !serverSettingsOpen.value
+    serverMessage.value = null
+  }
+
+  async function testServerUrl(value: string): Promise<void> {
+    if (serverTestBusy.value) {
+      return
+    }
+    serverTestBusy.value = true
+    serverMessage.value = null
+    try {
+      const result = await testServerConnection(value)
+      serverMessage.value = result.message
+      serverMessageKind.value = result.ok ? 'success' : 'error'
+    } finally {
+      serverTestBusy.value = false
+    }
+  }
+
+  function saveServerUrl(value: string): void {
+    const normalized = normalizeServerUrl(value)
+    if (!normalized) {
+      serverMessage.value = '请输入以 http:// 或 https:// 开头的服务器地址'
+      serverMessageKind.value = 'error'
+      return
+    }
+    try {
+      persistServerUrl(normalized)
+    } catch {
+      serverMessage.value = '无法保存服务器地址，请检查本机存储权限'
+      serverMessageKind.value = 'error'
+      return
+    }
+    api.setBaseUrl(normalized)
+    serverUrl.value = normalized
+    authError.value = null
+    serverMessage.value = '服务器地址已保存'
+    serverMessageKind.value = 'success'
+  }
+
+  function resetServerUrl(): void {
+    clearPersistedServerUrl()
+    api.setBaseUrl(PACKAGED_SERVER_URL)
+    serverUrl.value = PACKAGED_SERVER_URL
+    authError.value = null
+    serverMessage.value = '已恢复打包默认服务器地址'
+    serverMessageKind.value = 'info'
   }
 
   function startClock(): void {
@@ -1203,6 +1268,12 @@ export function useTeacher() {
     authBusy,
     authError,
     passwordError,
+    serverUrl,
+    packagedServerUrl,
+    serverSettingsOpen,
+    serverTestBusy,
+    serverMessage,
+    serverMessageKind,
     storageLabel,
     classes,
     selectedClassId,
@@ -1280,5 +1351,9 @@ export function useTeacher() {
     notify,
     clearToast,
     clearPasswordError,
+    toggleServerSettings,
+    testServerUrl,
+    saveServerUrl,
+    resetServerUrl,
   }
 }

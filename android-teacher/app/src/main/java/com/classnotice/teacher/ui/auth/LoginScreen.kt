@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,12 +51,23 @@ fun LoginScreen(
     busy: Boolean,
     error: String?,
     sessionMessage: String?,
+    serverUrl: String,
+    defaultServerUrl: String,
+    serverSettingsExpanded: Boolean,
+    serverBusy: Boolean,
+    serverMessage: String?,
+    serverMessageIsError: Boolean,
     onLogin: (String, String) -> Unit,
     onClearError: () -> Unit,
+    onToggleServerSettings: () -> Unit,
+    onTestServer: (String) -> Unit,
+    onSaveServer: (String) -> Unit,
+    onResetServer: () -> Unit,
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
+    var serverDraft by rememberSaveable(serverUrl) { mutableStateOf(serverUrl) }
     val focusManager = LocalFocusManager.current
     val passwordFocus = remember { FocusRequester() }
 
@@ -206,6 +219,83 @@ fun LoginScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = onToggleServerSettings,
+                        enabled = !busy,
+                        modifier = Modifier.testTag("server_settings_toggle"),
+                    ) {
+                        Text("服务器设置")
+                    }
+
+                    if (serverSettingsExpanded) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "当前：$serverUrl" +
+                                if (serverUrl == defaultServerUrl) "（打包默认）" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = serverDraft,
+                            onValueChange = { serverDraft = it },
+                            label = { Text("服务器地址") },
+                            singleLine = true,
+                            enabled = !serverBusy && !busy,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { focusManager.clearFocus() },
+                            ),
+                            placeholder = { Text("https://class.qingyv.top:51443") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("server_url_input"),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "填写以 http:// 或 https:// 开头的服务端根地址，通常不要包含 /api。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { onTestServer(serverDraft) },
+                            enabled = !serverBusy && !busy && serverDraft.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (serverBusy) "正在连接…" else "测试连接")
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { onSaveServer(serverDraft) },
+                            enabled = !serverBusy && !busy && serverDraft.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("保存服务器地址")
+                        }
+                        TextButton(
+                            onClick = onResetServer,
+                            enabled = !serverBusy && !busy,
+                        ) {
+                            Text("恢复打包默认值")
+                        }
+                        if (!serverMessage.isNullOrBlank()) {
+                            Text(
+                                text = serverMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (serverMessageIsError) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
                 }
             }
 

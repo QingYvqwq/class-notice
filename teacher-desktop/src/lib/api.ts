@@ -1,3 +1,4 @@
+import { normalizeServerUrl, PACKAGED_SERVER_URL } from './server-config'
 import type {
   Acknowledgement,
   Attachment,
@@ -16,8 +17,6 @@ import type {
   SessionList,
   WsTicket,
 } from './types'
-
-const DEFAULT_BASE_URL = 'https://113.207.105.205:51443'
 
 export class ApiError extends Error {
   readonly status: number
@@ -73,11 +72,6 @@ export interface NotificationFilters {
   limit?: number
 }
 
-function normalizeBaseUrl(value: string | undefined): string {
-  const base = (value ?? DEFAULT_BASE_URL).trim()
-  return base.endsWith('/') ? base.slice(0, -1) : base
-}
-
 async function parseError(response: Response): Promise<ApiError> {
   let payload: ErrorBody = {}
   try {
@@ -94,10 +88,14 @@ async function parseError(response: Response): Promise<ApiError> {
 }
 
 export class TeacherApi {
-  readonly baseUrl: string
+  baseUrl: string
 
   constructor(baseUrl?: string) {
-    this.baseUrl = normalizeBaseUrl(baseUrl)
+    this.baseUrl = normalizeServerUrl(baseUrl) ?? PACKAGED_SERVER_URL
+  }
+
+  setBaseUrl(value: string): void {
+    this.baseUrl = normalizeServerUrl(value) ?? PACKAGED_SERVER_URL
   }
 
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -350,4 +348,4 @@ export class TeacherApi {
   }
 }
 
-export const api = new TeacherApi(import.meta.env.VITE_API_BASE_URL)
+export const api = new TeacherApi(PACKAGED_SERVER_URL)

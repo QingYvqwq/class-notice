@@ -1,3 +1,4 @@
+import { normalizeServerUrl, PACKAGED_SERVER_URL } from './server-config'
 import type {
   EnrollmentSession,
   EnrollmentStatus,
@@ -8,8 +9,6 @@ import type {
   TeacherGrantCode,
   WsTicket,
 } from './types'
-
-const DEFAULT_BASE_URL = 'https://113.207.105.205:51443'
 
 export class ApiError extends Error {
   readonly status: number
@@ -38,16 +37,15 @@ interface ErrorBody {
   request_id?: string
 }
 
-function normalizeBaseUrl(value: string | undefined): string {
-  const base = (value ?? DEFAULT_BASE_URL).trim()
-  return base.endsWith('/') ? base.slice(0, -1) : base
-}
-
 export class ClassroomApi {
-  readonly baseUrl: string
+  baseUrl: string
 
   constructor(baseUrl?: string) {
-    this.baseUrl = normalizeBaseUrl(baseUrl)
+    this.baseUrl = normalizeServerUrl(baseUrl) ?? PACKAGED_SERVER_URL
+  }
+
+  setBaseUrl(value: string): void {
+    this.baseUrl = normalizeServerUrl(value) ?? PACKAGED_SERVER_URL
   }
 
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -191,4 +189,4 @@ export class ClassroomApi {
   }
 }
 
-export const api = new ClassroomApi(import.meta.env.VITE_API_BASE_URL)
+export const api = new ClassroomApi(PACKAGED_SERVER_URL)

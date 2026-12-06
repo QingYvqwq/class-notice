@@ -110,11 +110,19 @@ Debug 与 release 默认使用试点 IP：
 https://113.207.105.205:51443
 ```
 
-模拟器本地联调可覆盖：
+本地开发或测试环境可以覆盖打包默认值：
 
 ```bash
 ./gradlew :app:assembleDebug -PclassNoticeApiBaseUrl=http://10.0.2.2:8000
+./gradlew :app:assembleRelease -PclassNoticeApiBaseUrl=https://<正式域名>
 ```
+
+登录页提供折叠的“服务器设置”：
+
+- 默认收起，只显示“服务器设置”；
+- 展开后可填写服务器根地址、测试 `/health/ready`、保存或恢复打包默认值；
+- 地址保存在普通 SharedPreferences（不是密钥），修改后会清除本地旧会话并回到登录状态；
+- 切换打包的试点 IP 可以正常测试；其他自签名服务端会被 Android 证书校验拒绝，生产应使用受信任证书。
 
 试点 IP 使用自签名证书，证书公钥固定在
 `app/src/main/res/raw/class_notice_ip.pem`，并通过

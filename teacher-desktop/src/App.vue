@@ -23,6 +23,12 @@ const {
   authBusy,
   authError,
   passwordError,
+  serverUrl,
+  packagedServerUrl,
+  serverSettingsOpen,
+  serverTestBusy,
+  serverMessage,
+  serverMessageKind,
   storageLabel,
   classes,
   selectedClassId,
@@ -99,6 +105,10 @@ const {
   nextImage,
   clearToast,
   clearPasswordError,
+  toggleServerSettings,
+  testServerUrl,
+  saveServerUrl,
+  resetServerUrl,
 } = useTeacher()
 
 const editorMode = ref<'none' | 'create' | 'edit'>('none')
@@ -261,7 +271,17 @@ function setPriority(value: string): void {
     :busy="authBusy"
     :error="authError"
     :storage-label="storageLabel"
+    :server-url="serverUrl"
+    :default-server-url="packagedServerUrl"
+    :server-settings-open="serverSettingsOpen"
+    :server-test-busy="serverTestBusy"
+    :server-message="serverMessage"
+    :server-message-kind="serverMessageKind"
     @login="handleLogin"
+    @toggle-server-settings="toggleServerSettings"
+    @test-server="testServerUrl"
+    @save-server="saveServerUrl"
+    @reset-server="resetServerUrl"
   />
 
   <ChangePasswordScreen
