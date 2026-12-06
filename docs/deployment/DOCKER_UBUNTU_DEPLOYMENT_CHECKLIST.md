@@ -1,6 +1,10 @@
 # Ubuntu + Docker 部署操作清单
 
-> 状态：2026-12-05 基于当前仓库实际实现整理。
+> 历史参考清单（2026-12-05）。仓库后来已加入 `deploy/`、Dockerfile、Compose
+> 和 OpenResty 配置；当前试点实际状态与命令以
+> `docs/deployment/PILOT_DEPLOYMENT_STATUS.md` 和 `deploy/README.md` 为准。
+>
+> 状态：2026-12-05 基于当时仓库实现整理。
 >
 > 本文件是部署清单，不是已执行的生产部署记录。仓库目前没有 Dockerfile、Compose 文件或 Nginx 配置；本文中的 Docker 拓扑和参考配置为 **PROPOSED**，落地前必须先创建、审查并在测试环境验证。本文不连接任何真实服务器，不包含真实密钥。
 
