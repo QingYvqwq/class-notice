@@ -222,13 +222,15 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-默认开发地址：`http://127.0.0.1:5175`。`VITE_API_BASE_URL` 默认是 `http://127.0.0.1:8000`。
+默认开发地址：`http://127.0.0.1:5175`。打包默认 API 为 `https://class.qingyv.top:51443`；本地开发可用 `VITE_API_BASE_URL` 覆盖。未绑定设备时，“服务器设置”可在配对页折叠展开，测试连接、保存或恢复打包默认值；更改服务器会清空旧配对会话和本地缓存。
 
 服务端 `CORS_ORIGINS` 必须包含教室端开发地址和 Tauri WebView origin，例如：
 
 ```text
-CORS_ORIGINS=http://127.0.0.1:5175,http://localhost:5175,http://tauri.localhost,tauri://localhost
+CORS_ORIGINS=http://127.0.0.1:5175,http://localhost:5175,http://tauri.localhost,https://tauri.localhost,tauri://localhost
 ```
+
+生产环境若教师端/教室端直接访问正式域名，还必须允许对应的 Tauri origin；Android 原生请求不受浏览器 CORS 限制。
 
 启动后：
 
@@ -263,7 +265,9 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-默认开发地址：`http://127.0.0.1:5174`。服务端 `CORS_ORIGINS` 必须包含该地址和 Tauri WebView origin。
+默认开发地址：`http://127.0.0.1:5174`。打包默认 API 为 `https://class.qingyv.top:51443`；本地开发可用 `VITE_API_BASE_URL` 覆盖。登录页提供折叠的“服务器设置”，可测试连接、保存或恢复打包默认值，修改后立即使用新地址登录。
+
+服务端 `CORS_ORIGINS` 必须同时包含开发地址和 Tauri WebView origin（`http://tauri.localhost`、`https://tauri.localhost`、`tauri://localhost`），否则桌面端登录和连接测试会被浏览器 CORS 拦截。
 
 已实现：
 
@@ -384,9 +388,9 @@ $env:ANDROID_HOME = "C:\path\to\android-sdk"
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
-- Debug 默认 API：`http://10.0.2.2:8000`（模拟器访问宿主机）。
+- 打包默认 API：`https://class.qingyv.top:51443`（debug/release 相同）。
 - 覆盖：`-PclassNoticeApiBaseUrl=http://<host>:8000`。
-- Release 没有默认服务器地址，必须传 HTTPS：`-PclassNoticeApiBaseUrl=https://<域名>`。
+- 登录页提供折叠的“服务器设置”，可测试连接、保存或恢复打包默认值；地址保存在普通 SharedPreferences（不是密钥），修改后会清除本地旧会话。
 - Debug 允许明文 HTTP；release 不允许。生产必须 HTTPS/WSS。
 - 会话 token 使用 Android Keystore AES-GCM 加密存储；不使用普通 SharedPreferences 明文。
 - APK：`android-teacher/app/build/outputs/apk/debug/app-debug.apk`。
