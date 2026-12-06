@@ -222,13 +222,17 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-默认开发地址：`http://127.0.0.1:5175`。`VITE_API_BASE_URL` 默认是 `http://127.0.0.1:8000`。
+默认开发地址：`http://127.0.0.1:5175`。当前 `.env.example` 与生产构建默认指向试点 IP：
+`https://113.207.105.205:51443`；本地联调时可在 `.env` 覆盖为
+`VITE_API_BASE_URL=http://127.0.0.1:8000` 或模拟器宿主地址。
 
-服务端 `CORS_ORIGINS` 必须包含教室端开发地址和 Tauri WebView origin，例如：
+服务端 `CORS_ORIGINS` 必须包含开发地址和 Tauri WebView origin。试点服务器当前为：
 
 ```text
-CORS_ORIGINS=http://127.0.0.1:5175,http://localhost:5175,http://tauri.localhost,tauri://localhost
+CORS_ORIGINS=https://113.207.105.205:51443,http://tauri.localhost,https://tauri.localhost,tauri://localhost
 ```
+
+本地开发可追加 `http://127.0.0.1:5175,http://localhost:5175`。
 
 启动后：
 
@@ -263,7 +267,9 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-默认开发地址：`http://127.0.0.1:5174`。服务端 `CORS_ORIGINS` 必须包含该地址和 Tauri WebView origin。
+默认开发地址：`http://127.0.0.1:5174`。`.env.example` 当前指向试点 IP；
+本地联调时在 `.env` 覆盖 `VITE_API_BASE_URL=http://127.0.0.1:8000`。服务端
+`CORS_ORIGINS` 必须包含开发地址和 Tauri WebView origin。
 
 已实现：
 
@@ -311,7 +317,25 @@ npm run tauri build
 npm run tauri -- info
 ```
 
-教室端已通过 `tauri build --no-bundle` 编译（Windows 凭据管理器与 SQLite 插件均参与编译）。教师端已启用托盘和 `tauri-plugin-notification` 并通过同一命令编译；编译后的教师端可执行文件已启动验证主窗口，关闭窗口后进程保持运行（隐藏到托盘）也已验证。尚未在 Tauri 窗口内完成登录、凭据写入、摄像头扫码和 Windows 系统通知的自动化流程验证。
+`bundle.active=true`、目标为 NSIS，安装包输出在
+`src-tauri/target/release/bundle/nsis/`。教师端与教室端均已生成安装包；教师端和
+教室端已用编译后的 WebView2 应用通过公网 IP 完成验证：教师端真实登录、读取班级、
+WebSocket 显示“实时已连接”，教室端成功生成配对二维码。Windows 凭据管理器写入、
+摄像头扫码和系统通知仍需在目标机器手工确认。
+
+### 试点客户端地址与证书
+
+- 教师端 / 教室端：默认 `https://113.207.105.205:51443`；生产构建不依赖 `.env` 覆盖。
+- 服务端使用自签名 IP 证书（SHA-256 SPKI `NRRle4CfQ07aVkiulEaStn5X0Xn6tf0W+zl3N6jUhOM=`），
+  桌面端通过 WebView2 的 `--ignore-certificate-errors-spki-list` 只在应用内固定该公钥，
+  不修改 Windows 受信任根证书；安装包同时包含
+  `certs/class-notice-ip.pem`，供运维查看或手工信任。
+- Android 教师端：release 默认同一 IP；证书放在
+  `app/src/main/res/raw/class_notice_ip.pem`，通过 `network_security_config.xml`
+  仅对该 IP 生效，release 禁止明文流量。debug 变体允许明文以便本地模拟器联调。
+- admin-web 是浏览器页面，无法自动把证书加入浏览器信任；访问时仍需处理自签名证书警告。
+- 桌面端跨域依赖服务端 `CORS_ORIGINS` 包含 `http://tauri.localhost`、
+  `https://tauri.localhost` 和 `tauri://localhost`。
 
 ## 5. MySQL 与备份
 
