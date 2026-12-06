@@ -306,6 +306,78 @@ ul {
   line-height: 1.6;
 }
 
+.server-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.server-settings-toggle {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fafbf8;
+  padding: 9px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.server-settings-toggle:hover {
+  background: #f3f5f1;
+}
+
+.server-settings-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.server-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.server-settings-current {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.server-settings-hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.server-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.server-settings-message {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.server-settings-success {
+  color: var(--ok);
+}
+
+.server-settings-error {
+  color: var(--bad);
+}
+
+.server-settings-info {
+  color: var(--muted);
+}
+
 .field {
   display: flex;
   flex-direction: column;

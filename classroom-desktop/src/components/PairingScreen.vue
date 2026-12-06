@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import ServerSettings from '@/components/ServerSettings.vue'
 import { formatRemaining } from '@/lib/notification-logic'
 import type { EnrollmentSession } from '@/lib/types'
 
@@ -12,10 +13,20 @@ const props = defineProps<{
   error: string | null
   storageLabel: string
   cacheLabel: string
+  serverUrl: string
+  defaultServerUrl: string
+  serverSettingsOpen: boolean
+  serverTestBusy: boolean
+  serverMessage: string | null
+  serverMessageKind: 'success' | 'error' | 'info'
 }>()
 
 defineEmits<{
   (event: 'pair'): void
+  (event: 'toggleServerSettings'): void
+  (event: 'testServer', url: string): void
+  (event: 'saveServer', url: string): void
+  (event: 'resetServer'): void
 }>()
 
 const shortId = computed(() =>
@@ -85,6 +96,19 @@ const waiting = computed(
         <p v-if="storageLabel.includes('浏览器')" class="dev-warning">
           当前通过浏览器开发模式运行；设备凭证保存在浏览器本地存储，仅用于开发联调，不能作为生产安全存储。
         </p>
+
+        <ServerSettings
+          :server-url="serverUrl"
+          :default-server-url="defaultServerUrl"
+          :expanded="serverSettingsOpen"
+          :busy="serverTestBusy"
+          :message="serverMessage"
+          :message-kind="serverMessageKind"
+          @toggle="$emit('toggleServerSettings')"
+          @test="$emit('testServer', $event)"
+          @save="$emit('saveServer', $event)"
+          @reset="$emit('resetServer')"
+        />
       </div>
 
       <div class="qr-column">

@@ -1,14 +1,26 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import ServerSettings from '@/components/ServerSettings.vue'
+
 defineProps<{
   busy: boolean
   error: string | null
   storageLabel: string
+  serverUrl: string
+  defaultServerUrl: string
+  serverSettingsOpen: boolean
+  serverTestBusy: boolean
+  serverMessage: string | null
+  serverMessageKind: 'success' | 'error' | 'info'
 }>()
 
 const emit = defineEmits<{
   (event: 'login', username: string, password: string): void
+  (event: 'toggleServerSettings'): void
+  (event: 'testServer', url: string): void
+  (event: 'saveServer', url: string): void
+  (event: 'resetServer'): void
 }>()
 
 const username = ref('')
@@ -83,6 +95,20 @@ function submit(): void {
           {{ busy ? '正在登录…' : '登录' }}
         </button>
         <p class="auth-hint">首次登录后必须修改临时密码。</p>
+
+        <ServerSettings
+          :server-url="serverUrl"
+          :default-server-url="defaultServerUrl"
+          :expanded="serverSettingsOpen"
+          :busy="serverTestBusy"
+          :message="serverMessage"
+          :message-kind="serverMessageKind"
+          :disabled="busy"
+          @toggle="$emit('toggleServerSettings')"
+          @test="$emit('testServer', $event)"
+          @save="$emit('saveServer', $event)"
+          @reset="$emit('resetServer')"
+        />
       </form>
     </section>
   </main>
