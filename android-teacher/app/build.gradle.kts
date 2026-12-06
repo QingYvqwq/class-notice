@@ -7,8 +7,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val debugApiBaseUrl = providers.gradleProperty("classNoticeApiBaseUrl")
-    .orElse("http://10.0.2.2:8000")
+val apiBaseUrl = providers.gradleProperty("classNoticeApiBaseUrl")
+    .orElse("https://113.207.105.205:51443")
 
 android {
     namespace = "com.classnotice.teacher"
@@ -20,6 +20,11 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField(
+            "String",
+            "API_BASE_URL",
+            "\"${apiBaseUrl.get()}\"",
+        )
     }
 
     buildFeatures {
@@ -29,24 +34,10 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField(
-                "String",
-                "API_BASE_URL",
-                "\"${debugApiBaseUrl.get()}\"",
-            )
+            // Debug may override the endpoint for local emulator testing.
         }
         release {
             isMinifyEnabled = false
-            // Release builds must provide -PclassNoticeApiBaseUrl=https://...
-            // An empty value makes the app show a configuration error instead
-            // of silently pointing production at a local address.
-            val releaseApiBaseUrl =
-                providers.gradleProperty("classNoticeApiBaseUrl").orNull.orEmpty()
-            buildConfigField(
-                "String",
-                "API_BASE_URL",
-                "\"$releaseApiBaseUrl\"",
-            )
         }
     }
 

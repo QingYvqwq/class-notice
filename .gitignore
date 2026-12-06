@@ -90,9 +90,7 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Local pilot installers and APKs
-/release/
-# Public server certificate bundled with pilot clients
+# Public pilot server certificates bundled with clients
 !teacher-desktop/src-tauri/certs/class-notice-ip.pem
 !classroom-desktop/src-tauri/certs/class-notice-ip.pem
 !android-teacher/app/src/main/res/raw/class_notice_ip.pem
