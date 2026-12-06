@@ -20,7 +20,7 @@ import com.classnotice.teacher.ui.home.HomeScreen
 @Composable
 fun TeacherApp(container: com.classnotice.teacher.AppContainer) {
     val factory = remember(container) {
-        AuthViewModel.Factory(container.sessionRepository)
+        AuthViewModel.Factory(container.sessionRepository, container.serverConfig)
     }
     val viewModel: AuthViewModel = viewModel(factory = factory)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -40,8 +40,18 @@ fun TeacherApp(container: com.classnotice.teacher.AppContainer) {
                 busy = uiState.busy,
                 error = uiState.error,
                 sessionMessage = session.message,
+                serverUrl = uiState.serverUrl,
+                defaultServerUrl = uiState.defaultServerUrl,
+                serverSettingsExpanded = uiState.serverSettingsExpanded,
+                serverBusy = uiState.serverBusy,
+                serverMessage = uiState.serverMessage,
+                serverMessageIsError = uiState.serverMessageIsError,
                 onLogin = viewModel::login,
                 onClearError = viewModel::clearError,
+                onToggleServerSettings = viewModel::toggleServerSettings,
+                onTestServer = viewModel::testServer,
+                onSaveServer = viewModel::saveServer,
+                onResetServer = viewModel::resetServer,
             )
 
             is SessionState.PasswordChangeRequired -> ChangePasswordScreen(

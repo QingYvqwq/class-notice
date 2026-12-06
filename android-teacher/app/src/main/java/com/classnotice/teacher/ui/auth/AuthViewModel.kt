@@ -3,6 +3,7 @@ package com.classnotice.teacher.ui.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.classnotice.teacher.data.local.ServerConfig
 import com.classnotice.teacher.data.repository.SessionRepository
 import com.classnotice.teacher.data.repository.SessionState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,12 +16,24 @@ data class AuthUiState(
     val session: SessionState = SessionState.Loading,
     val busy: Boolean = false,
     val error: String? = null,
+    val serverUrl: String = "",
+    val defaultServerUrl: String = "",
+    val serverSettingsExpanded: Boolean = false,
+    val serverBusy: Boolean = false,
+    val serverMessage: String? = null,
+    val serverMessageIsError: Boolean = false,
 )
 
 class AuthViewModel(
     private val repository: SessionRepository,
+    private val serverConfig: ServerConfig,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(AuthUiState())
+    private val _uiState = MutableStateFlow(
+        AuthUiState(
+            serverUrl = serverConfig.baseUrl,
+            defaultServerUrl = serverConfig.packagedDefaultUrl,
+        ),
+    )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     init {
@@ -117,13 +130,82 @@ class AuthViewModel(
         _uiState.update { it.copy(error = null) }
     }
 
+    fun toggleServerSettings() {
+        _uiState.update {
+            it.copy(
+                serverSettingsExpanded = !it.serverSettingsExpanded,
+                serverMessage = null,
+                serverMessageIsError = false,
+            )
+        }
+    }
+
+    fun testServer(value: String) {
+        if (_uiState.value.serverBusy) {
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(serverBusy = true, serverMessage = null, serverMessageIsError = false)
+            }
+            val result = serverConfig.testConnection(value)
+            _uiState.update {
+                it.copy(
+                    serverBusy = false,
+                    serverMessage = result.message,
+                    serverMessageIsError = !result.success,
+                )
+            }
+        }
+    }
+
+    fun saveServer(value: String) {
+        val normalized = serverConfig.save(value)
+        if (normalized == null) {
+            _uiState.update {
+                it.copy(
+                    serverMessage = "请输入以 http:// 或 https:// 开头的服务器地址",
+                    serverMessageIsError = true,
+                )
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                serverUrl = normalized,
+                error = null,
+                serverMessage = "服务器地址已保存",
+                serverMessageIsError = false,
+            )
+        }
+        viewModelScope.launch {
+            repository.clearLocalSession()
+        }
+    }
+
+    fun resetServer() {
+        val normalized = serverConfig.reset()
+        _uiState.update {
+            it.copy(
+                serverUrl = normalized,
+                error = null,
+                serverMessage = "已恢复打包默认服务器地址",
+                serverMessageIsError = false,
+            )
+        }
+        viewModelScope.launch {
+            repository.clearLocalSession()
+        }
+    }
+
     class Factory(
         private val repository: SessionRepository,
+        private val serverConfig: ServerConfig,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AuthViewModel::class.java))
-            return AuthViewModel(repository) as T
+            return AuthViewModel(repository, serverConfig) as T
         }
     }
 }
