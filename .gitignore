@@ -89,3 +89,6 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+
+# Public pilot server certificate
+!android-teacher/app/src/main/res/raw/class_notice_ip.pem

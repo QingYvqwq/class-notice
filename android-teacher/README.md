@@ -84,31 +84,45 @@ APK 输出：
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
+app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
+### Release 签名
+
+release 构建默认不签名。试点使用仓库外的长期 keystore 手工签名，禁止把
+keystore 或密码提交到仓库；后续版本必须继续使用同一密钥，否则无法覆盖安装。
+
+```bash
+apksigner sign \
+  --ks <keystore.jks> --ks-key-alias class-notice \
+  --ks-pass file:<password-file> \
+  --out app/build/outputs/apk/release/app-release-signed.apk \
+  app/build/outputs/apk/release/app-release-unsigned.apk
+
+apksigner verify --print-certs app/build/outputs/apk/release/app-release-signed.apk
 ```
 
 ### 服务器地址
 
-Debug 默认使用 Android 模拟器访问宿主机的地址：
+Debug 与 release 默认使用试点 IP：
 
 ```text
-http://10.0.2.2:8000
+https://113.207.105.205:51443
 ```
 
-覆盖：
+模拟器本地联调可覆盖：
 
 ```bash
 ./gradlew :app:assembleDebug -PclassNoticeApiBaseUrl=http://10.0.2.2:8000
 ```
 
-Release 不提供默认地址，必须显式传入 HTTPS 地址：
+试点 IP 使用自签名证书，证书公钥固定在
+`app/src/main/res/raw/class_notice_ip.pem`，并通过
+`app/src/main/res/xml/network_security_config.xml` 只对该 IP 生效；
+不会关闭 Android 的全局证书校验。
 
-```bash
-./gradlew :app:assembleRelease -PclassNoticeApiBaseUrl=https://<正式域名>
-```
-
-未配置有效地址时，APP 显示“安装包未配置有效的服务器地址”，不会静默连接本地地址。
-
-Debug manifest 允许明文 HTTP；release 不允许明文流量。
+Debug 变体允许明文 HTTP 以便本地联调；release 变体禁止明文流量，只信任
+系统根证书和上述试点 IP 证书。
 
 ## 本地联调
 
