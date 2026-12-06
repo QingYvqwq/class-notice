@@ -88,27 +88,27 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ### 服务器地址
 
-Debug 默认使用 Android 模拟器访问宿主机的地址：
+打包默认地址：
 
 ```text
-http://10.0.2.2:8000
+https://class.qingyv.top:51443
 ```
 
-覆盖：
+Debug 和 release 使用同一打包默认值；本地开发或测试环境可以覆盖：
 
 ```bash
 ./gradlew :app:assembleDebug -PclassNoticeApiBaseUrl=http://10.0.2.2:8000
-```
-
-Release 不提供默认地址，必须显式传入 HTTPS 地址：
-
-```bash
 ./gradlew :app:assembleRelease -PclassNoticeApiBaseUrl=https://<正式域名>
 ```
 
-未配置有效地址时，APP 显示“安装包未配置有效的服务器地址”，不会静默连接本地地址。
+登录页提供折叠的“服务器设置”：
 
-Debug manifest 允许明文 HTTP；release 不允许明文流量。
+- 默认收起，只显示“服务器设置”；
+- 展开后可填写服务器根地址、测试 `/health/ready`、保存或恢复打包默认值；
+- 地址保存在普通 SharedPreferences（不是密钥），修改后会清除本地旧会话并回到登录状态；
+- 如果服务端使用自签名证书或域名不可达，测试连接会失败；生产应使用受信任证书。
+
+Debug manifest 允许明文 HTTP，release 不允许明文流量。
 
 ## 本地联调
 

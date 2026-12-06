@@ -7,8 +7,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val debugApiBaseUrl = providers.gradleProperty("classNoticeApiBaseUrl")
-    .orElse("http://10.0.2.2:8000")
+val packagedApiBaseUrl = providers.gradleProperty("classNoticeApiBaseUrl")
+    .orElse("https://class.qingyv.top:51443")
 
 android {
     namespace = "com.classnotice.teacher"
@@ -32,20 +32,15 @@ android {
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"${debugApiBaseUrl.get()}\"",
+                "\"${packagedApiBaseUrl.get()}\"",
             )
         }
         release {
             isMinifyEnabled = false
-            // Release builds must provide -PclassNoticeApiBaseUrl=https://...
-            // An empty value makes the app show a configuration error instead
-            // of silently pointing production at a local address.
-            val releaseApiBaseUrl =
-                providers.gradleProperty("classNoticeApiBaseUrl").orNull.orEmpty()
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"$releaseApiBaseUrl\"",
+                "\"${packagedApiBaseUrl.get()}\"",
             )
         }
     }
