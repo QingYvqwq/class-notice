@@ -19,6 +19,14 @@ import {
   selectMainNotification,
   sortHistory,
 } from '@/lib/notification-logic'
+import {
+  clearPersistedServerUrl,
+  loadServerUrl,
+  normalizeServerUrl,
+  PACKAGED_SERVER_URL,
+  persistServerUrl,
+  testServerConnection,
+} from '@/lib/server-config'
 import { playImportantTone } from '@/lib/sound'
 import type {
   ClassroomCacheState,
@@ -72,6 +80,12 @@ export function useClassroom() {
   const phase = ref<ClassroomPhase>('boot')
   const pairingError = ref<string | null>(null)
   const syncError = ref<string | null>(null)
+  const serverUrl = ref(loadServerUrl())
+  const packagedServerUrl = PACKAGED_SERVER_URL
+  const serverSettingsOpen = ref(false)
+  const serverTestBusy = ref(false)
+  const serverMessage = ref<string | null>(null)
+  const serverMessageKind = ref<'success' | 'error' | 'info'>('info')
   const credential = ref<DeviceCredentialRecord | null>(null)
   const enrollment = ref<EnrollmentSession | null>(null)
   const qrDataUrl = ref<string | null>(null)
@@ -322,6 +336,100 @@ export function useClassroom() {
 
   function closeGrantDialog(): void {
     grantDialogOpen.value = false
+  }
+
+  function toggleServerSettings(): void {
+    serverSettingsOpen.value = !serverSettingsOpen.value
+    serverMessage.value = null
+  }
+
+  async function testServerUrl(value: string): Promise<void> {
+    if (serverTestBusy.value) {
+      return
+    }
+    serverTestBusy.value = true
+    serverMessage.value = null
+    try {
+      const result = await testServerConnection(value)
+      serverMessage.value = result.message
+      serverMessageKind.value = result.ok ? 'success' : 'error'
+    } finally {
+      serverTestBusy.value = false
+    }
+  }
+
+  async function resetEnrollmentForServerChange(): Promise<void> {
+    stopEnrollmentPolling()
+    enrollment.value = null
+    qrDataUrl.value = null
+    pairingError.value = null
+    phase.value = 'unpaired'
+    notifications.value = {}
+    syncCursor.value = 0
+    lastSyncAt.value = null
+    reportedEvents.value = new Set()
+    if (cacheAdapter) {
+      try {
+        await cacheAdapter.clear()
+      } catch (error) {
+        console.warn('清理旧服务器的本地缓存失败', error)
+      }
+    }
+    if (credential.value && credential.value.classId == null) {
+      const installationId = credential.value.installationId
+      credential.value = { installationId }
+      try {
+        await saveCredentialRecord(credential.value)
+      } catch (error) {
+        console.warn('清理旧服务器的配对凭证失败', error)
+      }
+    }
+  }
+
+  async function saveServerUrl(value: string): Promise<void> {
+    if (phase.value === 'active') {
+      serverMessage.value = '设备已绑定，不能在此更改服务器地址'
+      serverMessageKind.value = 'error'
+      return
+    }
+    const normalized = normalizeServerUrl(value)
+    if (!normalized) {
+      serverMessage.value = '请输入以 http:// 或 https:// 开头的服务器地址'
+      serverMessageKind.value = 'error'
+      return
+    }
+    try {
+      persistServerUrl(normalized)
+    } catch {
+      serverMessage.value = '无法保存服务器地址，请检查本机存储权限'
+      serverMessageKind.value = 'error'
+      return
+    }
+    const wasPairing = phase.value === 'pairing'
+    api.setBaseUrl(normalized)
+    serverUrl.value = normalized
+    serverMessage.value = wasPairing
+      ? '服务器地址已保存，请重新生成配对二维码'
+      : '服务器地址已保存'
+    serverMessageKind.value = 'success'
+    await resetEnrollmentForServerChange()
+  }
+
+  async function resetServerUrl(): Promise<void> {
+    if (phase.value === 'active') {
+      serverMessage.value = '设备已绑定，不能在此更改服务器地址'
+      serverMessageKind.value = 'error'
+      return
+    }
+    const wasPairing = phase.value === 'pairing'
+    clearPersistedServerUrl()
+    api.setBaseUrl(PACKAGED_SERVER_URL)
+    serverUrl.value = PACKAGED_SERVER_URL
+    serverMessage.value = wasPairing
+      ? '已恢复打包默认服务器地址，请重新生成配对二维码'
+      : '已恢复打包默认服务器地址'
+    serverMessageKind.value = 'info'
+    await resetEnrollmentForServerChange()
   }
 
   async function beginPairing(): Promise<void> {
@@ -1108,6 +1216,12 @@ export function useClassroom() {
     phase,
     pairingError,
     syncError,
+    serverUrl,
+    packagedServerUrl,
+    serverSettingsOpen,
+    serverTestBusy,
+    serverMessage,
+    serverMessageKind,
     enrollment,
     qrDataUrl,
     enrollmentRemaining,
@@ -1142,6 +1256,10 @@ export function useClassroom() {
     viewerCanPrev,
     viewerCanNext,
     beginPairing,
+    toggleServerSettings,
+    testServerUrl,
+    saveServerUrl,
+    resetServerUrl,
     retrySync,
     openImages,
     openHistoryImages,
