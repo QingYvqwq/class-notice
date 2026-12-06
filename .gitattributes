@@ -1,0 +1,3 @@
+# Keep public certificates and checksum lists byte-stable across Windows checkouts
+*.pem text eol=lf
+release/**/SHA256SUMS.txt text eol=lf
