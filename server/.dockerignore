@@ -1,0 +1,9 @@
+.venv/
+var/
+tests/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+test_class_notice.db
+.env
