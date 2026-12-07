@@ -10,6 +10,7 @@ import type {
   LoginResponse,
   Notification,
   NotificationPage,
+  Organization,
   PasswordResetResponse,
   Scope,
   Teacher,
@@ -267,6 +268,22 @@ export function assignHomeroom(classId: number, teacherId: number | null): Promi
   return request<Classroom>(`/api/v1/admin/classes/${classId}`, {
     method: 'PATCH',
     body: { homeroom_teacher_id: teacherId },
+  })
+}
+
+export function getOrganization(): Promise<Organization> {
+  return request<Organization>('/api/v1/admin/classes/organization')
+}
+
+export function createClass(input: {
+  name: string
+  school_id: number
+  grade_id: number
+  homeroom_teacher_id: number | null
+}): Promise<Classroom> {
+  return request<Classroom>('/api/v1/admin/classes', {
+    method: 'POST',
+    body: input,
   })
 }
 

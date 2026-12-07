@@ -151,6 +151,14 @@ try {
   await page.getByText('正在加载班级…').waitFor({ state: 'hidden', timeout: 15000 })
   record('班级列表加载', true)
 
+  await page.getByRole('button', { name: '新建班级' }).click()
+  const classDialog = page.getByRole('dialog', { name: '新建班级' })
+  await classDialog.waitFor()
+  const schoolOptions = await classDialog.locator('select').nth(0).locator('option').count()
+  const gradeOptions = await classDialog.locator('select').nth(1).locator('option').count()
+  record('新建班级对话框', (await classDialog.locator('select').count()) === 3, `学校选项 ${schoolOptions}，年级选项 ${gradeOptions}`)
+  await classDialog.getByRole('button', { name: '取消', exact: true }).click()
+
   await page.getByRole('link', { name: '设备', exact: true }).click()
   await page.waitForURL('**/devices')
   await page.getByRole('heading', { name: '教室设备' }).waitFor()

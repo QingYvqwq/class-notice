@@ -164,7 +164,14 @@ async function copyText(text: string, field: 'payload' | 'secret'): Promise<void
                 <span v-else class="text-sm text-muted">未绑定班级</span>
               </td>
               <td class="td">
-                <StatusBadge :tone="statusTone(device.status)" :label="DEVICE_STATUS_LABELS[device.status]" />
+                <div class="space-y-1">
+                  <StatusBadge :tone="statusTone(device.status)" :label="DEVICE_STATUS_LABELS[device.status]" />
+                  <StatusBadge
+                    v-if="device.status === 'active'"
+                    :tone="device.is_online ? 'ok' : 'neutral'"
+                    :label="device.is_online ? '在线' : '离线'"
+                  />
+                </div>
               </td>
               <td class="td text-muted">{{ device.app_version ?? '—' }}</td>
               <td class="td whitespace-nowrap text-muted">{{ formatDateTime(device.last_seen_at) }}</td>

@@ -81,6 +81,25 @@ export interface ClassPage {
   page: PageMeta
 }
 
+export interface GradeOption {
+  id: number
+  school_id: number
+  name: string
+  status: UserStatus
+}
+
+export interface SchoolOption {
+  id: number
+  code: string
+  name: string
+  status: UserStatus
+  grades: GradeOption[]
+}
+
+export interface Organization {
+  schools: SchoolOption[]
+}
+
 export type DeviceStatus = 'unbound' | 'active' | 'revoked'
 
 export interface Device {
@@ -88,6 +107,7 @@ export interface Device {
   public_id: string
   class_id: number | null
   status: DeviceStatus
+  is_online: boolean
   label: string | null
   app_version: string | null
   last_seen_at: string | null
