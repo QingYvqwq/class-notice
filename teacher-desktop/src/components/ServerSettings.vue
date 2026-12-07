@@ -58,7 +58,7 @@ function save(): void {
           spellcheck="false"
           autocomplete="off"
           :disabled="busy || disabled"
-          placeholder="https://class.qingyv.top:51443"
+          placeholder="https://113.207.105.205:51443"
           @keydown.enter.prevent
         />
       </label>

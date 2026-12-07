@@ -251,7 +251,7 @@ fun LoginScreen(
                             keyboardActions = KeyboardActions(
                                 onDone = { focusManager.clearFocus() },
                             ),
-                            placeholder = { Text("https://class.qingyv.top:51443") },
+                            placeholder = { Text("https://113.207.105.205:51443") },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("server_url_input"),
