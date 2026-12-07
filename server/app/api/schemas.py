@@ -129,6 +129,32 @@ class ClassPage(BaseModel):
     page: PageMeta
 
 
+class GradeOut(BaseModel):
+    id: int
+    school_id: int
+    name: str
+    status: UserStatus
+
+
+class SchoolOut(BaseModel):
+    id: int
+    code: str
+    name: str
+    status: UserStatus
+    grades: list[GradeOut] = Field(default_factory=list)
+
+
+class OrganizationOut(BaseModel):
+    schools: list[SchoolOut] = Field(default_factory=list)
+
+
+class ClassCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    school_id: int
+    grade_id: int
+    homeroom_teacher_id: int | None = None
+
+
 class ClassUpdateRequest(BaseModel):
     homeroom_teacher_id: int | None = None
 
@@ -152,6 +178,7 @@ class DeviceOut(BaseModel):
     public_id: str
     class_id: int | None = None
     status: Literal["unbound", "active", "revoked"]
+    is_online: bool = False
     label: str | None = None
     app_version: str | None = None
     last_seen_at: str | None = None

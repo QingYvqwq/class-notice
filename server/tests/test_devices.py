@@ -115,6 +115,7 @@ def test_enrollment_bind_status_and_device_visibility(client, db):
     device = bind.json()
     assert device["status"] == "active"
     assert device["class_id"] == classroom.id
+    assert device["is_online"] is False
 
     bound_status = client.get(
         f"/api/v1/device-enrollments/{enrollment['enrollment_id']}",
@@ -127,7 +128,8 @@ def test_enrollment_bind_status_and_device_visibility(client, db):
         "/api/v1/devices", headers={"Authorization": f"Bearer {admin_token}"}
     )
     assert devices.status_code == 200
-    assert any(item["id"] == device["id"] for item in devices.json()["items"])
+    listed = next(item for item in devices.json()["items"] if item["id"] == device["id"])
+    assert listed["is_online"] is False
     one = client.get(
         f"/api/v1/devices/{device['id']}",
         headers={"Authorization": f"Bearer {admin_token}"},

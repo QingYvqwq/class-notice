@@ -441,6 +441,52 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/classes:
+    post:
+      tags: [Classes, Admin]
+      operationId: createAdminClass
+      summary: 管理员新建班级
+      x-decision-status: B-Q09
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassCreateRequest'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Class'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /admin/classes/organization:
+    get:
+      tags: [Classes, Admin]
+      operationId: getAdminOrganization
+      summary: 查询学校与年级选项
+      x-decision-status: B-Q09
+      responses:
+        '200':
+          description: 学校及年级
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/classes/{class_id}:
     patch:
       tags: [Classes, Admin]
@@ -1905,6 +1951,24 @@ components:
             $ref: '#/components/schemas/Teacher'
         page:
           $ref: '#/components/schemas/PaginationMeta'
+    ClassCreateRequest:
+      type: object
+      required: [name, school_id, grade_id]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        school_id:
+          type: integer
+          format: int64
+        grade_id:
+          type: integer
+          format: int64
+        homeroom_teacher_id:
+          type: [integer, 'null']
+          format: int64
+          description: 可选；创建时直接指定当前班主任
     ClassUpdateRequest:
       type: object
       properties:
@@ -1912,6 +1976,47 @@ components:
           type: [integer, 'null']
           format: int64
           description: 设为 null 可清除当前班主任
+    GradeOption:
+      type: object
+      required: [id, school_id, name, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        school_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, disabled]
+    SchoolOption:
+      type: object
+      required: [id, code, name, status, grades]
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, disabled]
+        grades:
+          type: array
+          items:
+            $ref: '#/components/schemas/GradeOption'
+    Organization:
+      type: object
+      required: [schools]
+      properties:
+        schools:
+          type: array
+          items:
+            $ref: '#/components/schemas/SchoolOption'
     Class:
       type: object
       required: [id, school_id, grade_id, name, status]

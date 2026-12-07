@@ -51,6 +51,7 @@ def _device_payload(device: ClassroomDevice) -> DeviceOut:
         public_id=device.public_id,
         class_id=device.class_id,
         status=device.status,  # type: ignore[arg-type]
+        is_online=device.is_online,
         label=device.label,
         app_version=device.app_version,
         last_seen_at=device.last_seen_at.isoformat() if device.last_seen_at else None,

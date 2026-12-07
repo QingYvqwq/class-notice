@@ -5,10 +5,27 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from app.api.schemas import ClassOut, ClassPage, PageMeta
+from app.api.schemas import (
+    ClassCreateRequest,
+    ClassOut,
+    ClassPage,
+    GradeOut,
+    OrganizationOut,
+    PageMeta,
+    SchoolOut,
+)
 from app.core.audit import add_audit
 from app.core.errors import AppError
-from app.models import ClassroomClass, DeviceTeacherGrant, PermissionScope, Role, User, UserRole
+from app.models import (
+    ClassroomClass,
+    DeviceTeacherGrant,
+    Grade,
+    PermissionScope,
+    Role,
+    School,
+    User,
+    UserRole,
+)
 from app.services.auth import user_role_codes
 
 
@@ -120,6 +137,90 @@ def get_class(db: DbSession, *, user: User, class_id: int) -> ClassOut:
     if not can_access_class(db, user, class_id):
         raise AppError("FORBIDDEN", "无权查看该班级", status_code=403)
     return _class_payload(cls)
+
+
+def list_organization(db: DbSession) -> OrganizationOut:
+    schools = db.scalars(select(School).order_by(School.id)).all()
+    grades = db.scalars(select(Grade).order_by(Grade.school_id, Grade.id)).all()
+    grades_by_school: dict[int, list[GradeOut]] = {}
+    for grade in grades:
+        grades_by_school.setdefault(grade.school_id, []).append(
+            GradeOut(
+                id=grade.id,
+                school_id=grade.school_id,
+                name=grade.name,
+                status=grade.status,  # type: ignore[arg-type]
+            )
+        )
+    return OrganizationOut(
+        schools=[
+            SchoolOut(
+                id=school.id,
+                code=school.code,
+                name=school.name,
+                status=school.status,  # type: ignore[arg-type]
+                grades=grades_by_school.get(school.id, []),
+            )
+            for school in schools
+        ]
+    )
+
+
+def create_class(db: DbSession, *, actor: User, payload: ClassCreateRequest) -> ClassOut:
+    name = payload.name.strip()
+    if not name:
+        raise AppError("VALIDATION_ERROR", "班级名称不能为空", status_code=422)
+    school = db.get(School, payload.school_id)
+    if school is None or school.status != "active":
+        raise AppError("VALIDATION_ERROR", "学校不存在或不可用", status_code=422)
+    grade = db.get(Grade, payload.grade_id)
+    if grade is None or grade.school_id != school.id or grade.status != "active":
+        raise AppError("VALIDATION_ERROR", "年级不存在或不属于该学校", status_code=422)
+    duplicate = db.scalar(
+        select(ClassroomClass).where(
+            ClassroomClass.grade_id == grade.id,
+            ClassroomClass.name == name,
+        )
+    )
+    if duplicate is not None:
+        raise AppError("CONFLICT", "该年级已存在同名班级", status_code=409)
+    homeroom_teacher = None
+    if payload.homeroom_teacher_id is not None:
+        homeroom_teacher = db.get(User, payload.homeroom_teacher_id)
+        if homeroom_teacher is None or homeroom_teacher.status != "active":
+            raise AppError("VALIDATION_ERROR", "班主任账号不存在或不可用", status_code=422)
+
+    now = datetime.now(timezone.utc)
+    classroom = ClassroomClass(
+        school_id=school.id,
+        grade_id=grade.id,
+        name=name,
+        status="active",
+        homeroom_teacher_id=homeroom_teacher.id if homeroom_teacher else None,
+        homeroom_assigned_at=now if homeroom_teacher else None,
+        homeroom_assigned_by=actor.id if homeroom_teacher else None,
+    )
+    db.add(classroom)
+    db.flush()
+    add_audit(
+        db,
+        actor_type="user",
+        actor_id=actor.id,
+        actor_role_codes=user_role_codes(db, actor.id),
+        action="class.create",
+        target_type="class",
+        target_id=classroom.id,
+        scope_type="class",
+        scope_id=classroom.id,
+        after={
+            "name": classroom.name,
+            "school_id": classroom.school_id,
+            "grade_id": classroom.grade_id,
+            "homeroom_teacher_id": classroom.homeroom_teacher_id,
+        },
+    )
+    db.commit()
+    return _class_payload(classroom)
 
 
 def assign_homeroom(db: DbSession, *, actor: User, class_id: int, homeroom_teacher_id: int | None) -> ClassOut:
