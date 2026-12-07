@@ -1,9 +1,11 @@
 package com.classnotice.teacher
 
 import com.classnotice.teacher.data.network.ClassNoticeJson
+import com.classnotice.teacher.data.network.DeviceDto
 import com.classnotice.teacher.data.network.ErrorResponseDto
 import com.classnotice.teacher.data.network.LoginRequestDto
 import com.classnotice.teacher.data.network.LoginResponseDto
+import com.classnotice.teacher.data.network.NotificationCreateRequestDto
 import com.classnotice.teacher.data.network.parseHttpError
 import com.classnotice.teacher.domain.model.roleLabel
 import com.classnotice.teacher.domain.model.toDomain
@@ -100,5 +102,41 @@ class DtoMappingTest {
             """{"code":"UNAUTHORIZED","message":"登录状态已失效"}""",
         )
         assertEquals("UNAUTHORIZED", parsed.code)
+    }
+
+    @Test
+    fun devicePayloadCarriesOnlineState() {
+        val device = ClassNoticeJson.decodeFromString<DeviceDto>(
+            """
+                {
+                  "id": 9,
+                  "public_id": "device-uuid",
+                  "class_id": 3,
+                  "status": "active",
+                  "is_online": true,
+                  "last_seen_at": "2026-12-07T10:00:00",
+                  "created_at": "2026-12-06T10:00:00"
+                }
+            """.trimIndent(),
+        ).toDomain()
+        assertTrue(device.isOnline)
+        assertEquals(3L, device.classId)
+    }
+
+    @Test
+    fun notificationCreateRequestUsesServerFieldNames() {
+        val json = ClassNoticeJson.encodeToString(
+            NotificationCreateRequestDto.serializer(),
+            NotificationCreateRequestDto(
+                classId = 3,
+                title = "作业提醒",
+                body = "请完成练习",
+                category = "homework",
+                priority = "important",
+            ),
+        )
+        assertTrue(json.contains("\"class_id\":3"))
+        assertTrue(json.contains("\"category\":\"homework\""))
+        assertTrue(json.contains("\"priority\":\"important\""))
     }
 }

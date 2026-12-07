@@ -4,7 +4,7 @@ Kotlin + Jetpack Compose 的教师移动客户端。复用现有 FastAPI 服务�
 
 ## 当前阶段
 
-**Android 阶段 1：登录与安全会话**
+**Android 试点阶段：登录、教室在线、扫码绑定与通知发送**
 
 已实现：
 
@@ -12,16 +12,18 @@ Kotlin + Jetpack Compose 的教师移动客户端。复用现有 FastAPI 服务�
 - 首次登录强制修改临时密码。
 - 启动时使用 Android Keystore 中加密保存的 token 恢复会话，并调用 `/api/v1/auth/me` 校验。
 - 读取服务端返回的角色、范围和 `/api/v1/classes` 班级列表。
+- 展示每个班级绑定的教室设备在线/离线状态与最后在线时间，并自动刷新。
+- 当前班主任可用摄像头扫描教室端二维码，或粘贴配对内容，选择班级完成首次绑定；服务端再次校验班主任身份。
+- 创建并立即发布班级通知（标题、正文、分类、优先级），并显示最近通知状态。
+- 服务器设置：测试连接、保存自定义地址、恢复打包默认值。
 - 主动注销；服务端撤销会话或停用账号后，下一次请求返回 401，客户端清除本地凭证。
 - 加载、登录失败、网络失败、会话恢复失败、无角色/无班级等状态。
-- 深色/浅色主题、软键盘适配、真实服务端数据。
 
 尚未实现（后续阶段）：
 
-- 通知列表/详情/筛选/分页。
-- 通知创建、图片上传、发布、修改、撤销。
+- 通知详情、图片上传、修改、撤销。
 - 确认、转告、版本历史和服务端状态时间线。
-- 二维码扫描、设备首次绑定、教师授权。
+- 教师设备授权（`teacher-grant`）。
 - WebSocket 前台实时同步、应用内提醒。
 - 系统通知/后台推送（未接入第三方推送服务；需要单独方案和确认）。
 
@@ -32,22 +34,23 @@ Kotlin + Jetpack Compose 的教师移动客户端。复用现有 FastAPI 服务�
 - Jetpack Compose（Compose BOM 2025.12.01），Material 3
 - AndroidX Activity/Lifecycle、Kotlin Coroutines/StateFlow
 - Retrofit 2.11 + OkHttp 4.12 + kotlinx.serialization
+- CameraX 1.4.1 + ZXing core 3.5.3（配对二维码扫描）
 - Android Keystore AES-GCM（会话 token）
 
-未引入 Room；阶段 1 没有离线缓存需求。没有引入任何第三方推送 SDK。
+未引入 Room；当前阶段没有离线缓存需求。没有引入任何第三方推送 SDK。
 
 ## 工程结构
 
 ```text
 app/src/main/java/com/classnotice/teacher/
 ├── data/
-│   ├── local/        KeystoreTokenStore（Android Keystore 加密）
+│   ├── local/        KeystoreTokenStore、ServerConfig、配对内容解析
 │   ├── network/      Retrofit API、DTO、错误映射、TokenHolder
-│   └── repository/   SessionRepository（登录/恢复/注销/权限会话）
-├── domain/model/     教师、角色、范围、班级
+│   └── repository/   SessionRepository（会话）、HomeRepository（设备/通知）
+├── domain/model/     教师、角色、范围、班级、设备、通知
 ├── ui/
 │   ├── auth/         登录、强制改密、AuthViewModel
-│   ├── home/         账号与范围首页
+│   ├── home/         班级/在线状态首页、扫码绑定、发送通知、HomeViewModel
 │   ├── theme/        Compose 主题
 │   ├── SessionScreens.kt
 │   └── TeacherApp.kt
@@ -174,16 +177,19 @@ CLASS_NOTICE_ANDROID_TEST_PASSWORD=<test-password> \
 
 ## 当前环境限制
 
-阶段 1 开发机已安装 JDK 17、Android SDK 36、Build-Tools 36 和 AVD，但固件虚拟化（VT-x/AMD-V）未启用，Android 模拟器无法启动；没有连接真实 Android 设备。因此本轮完成了 APK 编译、单元测试和真实 API 的会话层集成测试，但**未完成设备/模拟器上的 UI 登录闭环验证**。启用固件虚拟化或连接设备后，应安装 `app-debug.apk` 并手工验证：
+开发机已安装 JDK 17、Android SDK 36、Build-Tools 36 和 AVD，但固件虚拟化（VT-x/AMD-V）未启用，Android 模拟器无法启动；没有连接真实 Android 设备。因此本轮完成了 APK 编译、单元测试和真实 API 集成测试，但**未完成设备/模拟器上的 UI 与摄像头闭环验证**。启用固件虚拟化或连接设备后，应安装 `app-debug.apk` 并手工验证：
 
-1. 登录 → 强制改密 → 首页显示真实班级/角色。
+1. 登录 → 强制改密 → 首页显示真实班级/角色、教室在线/离线状态。
 2. 杀掉并重开 APP，恢复会话。
-3. 主动注销。
-4. 管理员撤销会话/停用账号后，APP 下一次操作回到登录页。
+3. 管理员创建班级并设为班主任后，Android 扫码/粘贴配对内容完成教室绑定。
+4. 发送通知后，教室端展示通知。
+5. 主动注销；管理员撤销会话/停用账号后，APP 下一次操作回到登录页。
+6. 摄像头权限拒绝、无摄像头、二维码损坏时仍可粘贴配对内容。
 
 ## API 契约差异与遗留
 
-- 通知列表/详情响应只有 `created_by` 用户 ID，没有发布者显示名；阶段 2 需要决定是否扩展契约或仅显示 ID。
-- 通知列表未包含 `class_name`；客户端可用 `/api/v1/classes` 映射。
+- 通知列表/详情响应只有 `created_by` 用户 ID，没有发布者显示名；客户端当前不展示发布者名称。
+- 通知列表未包含 `class_name`；客户端使用 `/api/v1/classes` 映射。
+- 设备在线状态依赖服务端心跳与离线扫描（默认 60 秒阈值、15 秒扫描间隔）；客户端每 20 秒刷新。
 - 服务端没有移动端后台推送基础设施；只支持前端 WebSocket ticket + HTTP 同步。未经确认不接入第三方推送。
 - 二维码 TTL、最大有效期、密码强度等 PENDING 参数不写死。

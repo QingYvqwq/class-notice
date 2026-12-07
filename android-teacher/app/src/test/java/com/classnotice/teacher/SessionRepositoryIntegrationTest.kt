@@ -2,7 +2,9 @@ package com.classnotice.teacher
 
 import com.classnotice.teacher.data.local.TokenStore
 import com.classnotice.teacher.data.network.ApiClient
+import com.classnotice.teacher.data.network.ApiResult
 import com.classnotice.teacher.data.network.TokenHolder
+import com.classnotice.teacher.data.repository.HomeRepository
 import com.classnotice.teacher.data.repository.SessionRepository
 import com.classnotice.teacher.data.repository.SessionState
 import kotlinx.coroutines.runBlocking
@@ -53,6 +55,10 @@ class SessionRepositoryIntegrationTest {
                 repository.state.value is SessionState.PasswordChangeRequired,
         )
         assertFalse(store.read().isNullOrBlank())
+
+        val home = HomeRepository(api, tokenHolder)
+        assertTrue(home.loadDevices() is ApiResult.Success)
+        assertTrue(home.loadNotifications() is ApiResult.Success)
 
         repository.restore()
         assertTrue(

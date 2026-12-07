@@ -1,6 +1,8 @@
 package com.classnotice.teacher.domain.model
 
 import com.classnotice.teacher.data.network.ClassDto
+import com.classnotice.teacher.data.network.DeviceDto
+import com.classnotice.teacher.data.network.NotificationDto
 import com.classnotice.teacher.data.network.ScopeDto
 import com.classnotice.teacher.data.network.UserDto
 
@@ -33,6 +35,28 @@ data class ClassSummary(
     val name: String,
 )
 
+data class DeviceSummary(
+    val id: Long,
+    val classId: Long?,
+    val status: String,
+    val isOnline: Boolean,
+    val label: String?,
+    val lastSeenAt: String?,
+)
+
+data class NotificationSummary(
+    val id: Long,
+    val classId: Long,
+    val title: String,
+    val body: String,
+    val category: String,
+    val priority: String,
+    val status: String,
+    val version: Int,
+    val publishedAt: String?,
+    val createdAt: String,
+)
+
 fun UserDto.toDomain(): TeacherUser = TeacherUser(
     id = id,
     username = username,
@@ -61,6 +85,54 @@ fun ClassDto.toDomain(): ClassSummary = ClassSummary(
     homeroomTeacherId = homeroomTeacherId,
     name = name,
 )
+
+fun DeviceDto.toDomain(): DeviceSummary = DeviceSummary(
+    id = id,
+    classId = classId,
+    status = status,
+    isOnline = isOnline,
+    label = label,
+    lastSeenAt = lastSeenAt,
+)
+
+fun NotificationDto.toDomain(): NotificationSummary = NotificationSummary(
+    id = id,
+    classId = classId,
+    title = title,
+    body = body,
+    category = category,
+    priority = priority,
+    status = status,
+    version = version,
+    publishedAt = publishedAt,
+    createdAt = createdAt,
+)
+
+fun notificationStatusLabel(status: String): String = when (status) {
+    "draft" -> "草稿"
+    "published" -> "已发布"
+    "delivered" -> "已送达"
+    "confirmed" -> "已确认"
+    "revoked" -> "已撤销"
+    "undeliverable" -> "无法送达"
+    else -> status
+}
+
+fun notificationCategoryLabel(category: String): String = when (category) {
+    "homework" -> "作业"
+    "teaching" -> "教学"
+    "exam" -> "考试"
+    "temporary" -> "临时"
+    "school" -> "学校"
+    "other" -> "其他"
+    else -> category
+}
+
+fun notificationPriorityLabel(priority: String): String = when (priority) {
+    "urgent" -> "紧急"
+    "important" -> "重要"
+    else -> "普通"
+}
 
 fun roleLabel(roleCode: String): String = when (roleCode) {
     "system_admin" -> "系统管理员"

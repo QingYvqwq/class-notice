@@ -4,6 +4,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface ClassNoticeApi {
@@ -24,4 +25,31 @@ interface ClassNoticeApi {
         @Query("limit") limit: Int = 100,
         @Query("cursor") cursor: String? = null,
     ): ClassPageDto
+
+    @GET("api/v1/devices")
+    suspend fun devices(
+        @Query("limit") limit: Int = 100,
+    ): DevicePageDto
+
+    @POST("api/v1/device-enrollments/{enrollmentId}/bind")
+    suspend fun bindDevice(
+        @Path(value = "enrollmentId", encoded = true) enrollmentId: String,
+        @Body request: BindDeviceRequestDto,
+    ): DeviceDto
+
+    @GET("api/v1/notifications")
+    suspend fun notifications(
+        @Query("limit") limit: Int = 50,
+        @Query("cursor") cursor: String? = null,
+    ): NotificationPageDto
+
+    @POST("api/v1/notifications")
+    suspend fun createNotification(
+        @Body request: NotificationCreateRequestDto,
+    ): NotificationDto
+
+    @POST("api/v1/notifications/{notificationId}/publish")
+    suspend fun publishNotification(
+        @Path("notificationId") notificationId: Long,
+    ): NotificationDto
 }

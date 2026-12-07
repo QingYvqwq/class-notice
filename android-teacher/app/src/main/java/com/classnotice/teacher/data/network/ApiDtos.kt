@@ -76,6 +76,62 @@ data class PageMetaDto(
 )
 
 @Serializable
+data class DeviceDto(
+    val id: Long,
+    @SerialName("public_id") val publicId: String,
+    @SerialName("class_id") val classId: Long? = null,
+    val status: String,
+    @SerialName("is_online") val isOnline: Boolean = false,
+    val label: String? = null,
+    @SerialName("app_version") val appVersion: String? = null,
+    @SerialName("last_seen_at") val lastSeenAt: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class DevicePageDto(
+    val items: List<DeviceDto> = emptyList(),
+    val page: PageMetaDto = PageMetaDto(),
+)
+
+@Serializable
+data class BindDeviceRequestDto(
+    @SerialName("pairing_code") val pairingCode: String,
+    @SerialName("class_id") val classId: Long,
+)
+
+@Serializable
+data class NotificationDto(
+    val id: Long,
+    @SerialName("class_id") val classId: Long,
+    val title: String,
+    val body: String,
+    val category: String,
+    val priority: String,
+    val status: String,
+    val version: Int,
+    @SerialName("published_at") val publishedAt: String? = null,
+    @SerialName("valid_from") val validFrom: String,
+    @SerialName("valid_until") val validUntil: String,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class NotificationPageDto(
+    val items: List<NotificationDto> = emptyList(),
+    val page: PageMetaDto = PageMetaDto(),
+)
+
+@Serializable
+data class NotificationCreateRequestDto(
+    @SerialName("class_id") val classId: Long,
+    val title: String,
+    val body: String,
+    val category: String,
+    val priority: String,
+)
+
+@Serializable
 data class PasswordChangeRequestDto(
     @SerialName("current_password") val currentPassword: String,
     @SerialName("new_password") val newPassword: String,

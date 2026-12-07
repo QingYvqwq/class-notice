@@ -5,6 +5,7 @@ import com.classnotice.teacher.data.local.KeystoreTokenStore
 import com.classnotice.teacher.data.local.ServerConfig
 import com.classnotice.teacher.data.network.ApiClient
 import com.classnotice.teacher.data.network.TokenHolder
+import com.classnotice.teacher.data.repository.HomeRepository
 import com.classnotice.teacher.data.repository.SessionRepository
 
 class AppContainer(context: Context) {
@@ -13,4 +14,5 @@ class AppContainer(context: Context) {
     private val tokenStore = KeystoreTokenStore(context)
     private val api = ApiClient.create(serverConfig, tokenHolder)
     val sessionRepository = SessionRepository(api, tokenStore, tokenHolder)
+    val homeRepository = HomeRepository(api, tokenHolder)
 }
