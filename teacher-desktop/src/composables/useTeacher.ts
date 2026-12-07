@@ -35,6 +35,7 @@ import type {
   Attachment,
   ClassInfo,
   CurrentUser,
+  DeviceInfo,
   Notification,
   NotificationPriority,
   NotificationRevision,
@@ -92,6 +93,8 @@ export function useTeacher() {
   const serverMessageKind = ref<'success' | 'error' | 'info'>('info')
 
   const classes = ref<ClassInfo[]>([])
+  const devices = ref<DeviceInfo[]>([])
+  const deviceError = ref<string | null>(null)
   const selectedClassId = ref<number | null>(null)
   const notifications = ref<Notification[]>([])
   const listLoading = ref(false)
@@ -155,6 +158,13 @@ export function useTeacher() {
   })
   const activeClass = computed(
     () => classes.value.find((item) => item.id === selectedClassId.value) ?? null,
+  )
+  const activeDevice = computed(() =>
+    selectedClassId.value == null
+      ? null
+      : devices.value.find(
+          (item) => item.class_id === selectedClassId.value && item.status === 'active',
+        ) ?? null,
   )
 
   let toastTimer: number | null = null
@@ -255,6 +265,9 @@ export function useTeacher() {
     now.value = Date.now()
     clockTimer = window.setInterval(() => {
       now.value = Date.now()
+      if (phase.value === 'ready') {
+        void loadDevices()
+      }
     }, 30_000)
   }
 
@@ -274,6 +287,8 @@ export function useTeacher() {
     selected.value = null
     selectedId.value = null
     classes.value = []
+    devices.value = []
+    deviceError.value = null
     sessions.value = []
     revisions.value = []
     statusSummary.value = null
@@ -411,7 +426,7 @@ export function useTeacher() {
     startClock()
     void ensureDesktopNotifications()
     await loadClasses()
-    await loadNotifications()
+    await Promise.all([loadNotifications(), loadDevices()])
     connectRealtime()
   }
 
@@ -460,6 +475,22 @@ export function useTeacher() {
     } catch (error) {
       if (!handleAuthError(error)) {
         listError.value = errorMessage(error, '无法加载班级范围')
+      }
+    }
+  }
+
+  async function loadDevices(): Promise<void> {
+    const activeToken = token.value
+    if (!activeToken) {
+      return
+    }
+    try {
+      const result = await api.listDevices(activeToken, 100)
+      devices.value = result.items
+      deviceError.value = null
+    } catch (error) {
+      if (!handleAuthError(error)) {
+        deviceError.value = errorMessage(error, '无法加载教室设备状态')
       }
     }
   }
@@ -865,7 +896,7 @@ export function useTeacher() {
       )
       bindDialogOpen.value = false
       notify('success', `设备已绑定到班级 #${result.class_id ?? classId}`)
-      await loadClasses()
+      await Promise.all([loadClasses(), loadDevices()])
       return true
     } catch (error) {
       if (!handleAuthError(error)) {
@@ -1128,6 +1159,9 @@ export function useTeacher() {
         scheduleDetailRefresh(notificationId)
       }
     }
+    if (event.event_type.startsWith('device.')) {
+      void loadDevices()
+    }
   }
 
   function stopRealtime(): void {
@@ -1276,8 +1310,12 @@ export function useTeacher() {
     serverMessageKind,
     storageLabel,
     classes,
+    devices,
+    deviceError,
     selectedClassId,
     activeClass,
+    activeDevice,
+    loadDevices,
     notifications,
     listLoading,
     listError,

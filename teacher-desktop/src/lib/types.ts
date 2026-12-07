@@ -161,10 +161,16 @@ export interface DeviceInfo {
   public_id: string
   class_id: number | null
   status: 'unbound' | 'active' | 'revoked'
+  is_online: boolean
   label: string | null
   app_version: string | null
   last_seen_at: string | null
   created_at: string
+}
+
+export interface DevicePage {
+  items: DeviceInfo[]
+  page: PageMeta
 }
 
 export interface NotificationVersionStatus {

@@ -5,6 +5,7 @@ import type {
   ClassPage,
   CurrentUser,
   DeviceInfo,
+  DevicePage,
   DeviceTeacherGrant,
   ForwardResult,
   LoginResponse,
@@ -154,6 +155,11 @@ export class TeacherApi {
       method: 'DELETE',
       token,
     })
+  }
+
+  listDevices(token: string, limit = 100): Promise<DevicePage> {
+    const params = new URLSearchParams({ limit: String(limit) })
+    return this.request<DevicePage>(`/api/v1/devices?${params.toString()}`, { token })
   }
 
   listClasses(token: string, cursor: string | null = null, limit = 100): Promise<ClassPage> {

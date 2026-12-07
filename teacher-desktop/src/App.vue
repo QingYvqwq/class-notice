@@ -31,8 +31,11 @@ const {
   serverMessageKind,
   storageLabel,
   classes,
+  devices,
+  deviceError,
   selectedClassId,
   activeClass,
+  activeDevice,
   notifications,
   listLoading,
   listError,
@@ -126,6 +129,28 @@ const roleText = computed(() => {
     : labels.join(' · ')
 })
 const canCreate = computed(() => classes.value.length > 0)
+const classroomStatus = computed(() => {
+  if (deviceError.value) {
+    return { label: '设备状态不可用', tone: 'warn' as const }
+  }
+  if (selectedClassId.value == null) {
+    const bound = devices.value.filter((item) => item.status === 'active')
+    if (bound.length === 0) {
+      return { label: '教室未绑定', tone: 'warn' as const }
+    }
+    const online = bound.filter((item) => item.is_online).length
+    return {
+      label: `教室在线 ${online}/${bound.length}`,
+      tone: online > 0 ? ('ok' as const) : ('warn' as const),
+    }
+  }
+  if (!activeDevice.value) {
+    return { label: '教室未绑定', tone: 'warn' as const }
+  }
+  return activeDevice.value.is_online
+    ? { label: '教室在线', tone: 'ok' as const }
+    : { label: '教室离线', tone: 'warn' as const }
+})
 const defaultClassId = computed(() => selectedClassId.value ?? classes.value[0]?.id ?? null)
 const classFilterValue = computed(() =>
   selectedClassId.value == null ? '' : String(selectedClassId.value),
@@ -310,6 +335,10 @@ function setPriority(value: string): void {
             </option>
           </select>
         </label>
+        <span class="connection-pill" :class="classroomStatus.tone" :title="deviceError ?? ''">
+          <span class="dot" aria-hidden="true" />
+          {{ classroomStatus.label }}
+        </span>
         <span class="connection-pill" :class="wsConnected ? 'ok' : 'warn'">
           <span class="dot" aria-hidden="true" />
           {{ wsConnected ? '实时已连接' : '实时重连中' }}
