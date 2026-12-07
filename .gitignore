@@ -49,6 +49,14 @@ coverage/
 target/
 **/src-tauri/gen/
 
+# Android / Gradle
+.gradle/
+.kotlin/
+local.properties
+
+# Local release artifacts are published through GitHub Releases
+/release/
+
 # Local databases and backups
 *.db
 *.sqlite
@@ -90,8 +98,7 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Public pilot server certificates bundled with clients and releases
+# Public pilot server certificates bundled with clients
 !teacher-desktop/src-tauri/certs/class-notice-ip.pem
 !classroom-desktop/src-tauri/certs/class-notice-ip.pem
 !android-teacher/app/src/main/res/raw/class_notice_ip.pem
-!release/**/class-notice-ip.pem

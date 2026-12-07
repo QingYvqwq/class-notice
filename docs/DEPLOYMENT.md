@@ -1,8 +1,9 @@
-# 部署与运维文档（待实施）
+# 部署与运维
 
-> Docker/Ubuntu 的逐项审计与操作清单见 `docs/deployment/DOCKER_UBUNTU_DEPLOYMENT_CHECKLIST.md`。该清单明确指出：仓库当前没有 Dockerfile/Compose/Nginx 实现，相关拓扑为 PROPOSED，不能直接用于生产。
+> 当前 Docker、OpenResty、备份与安装脚本见 `deploy/README.md`。早期部署思路清单保留在
+> `docs/development/DOCKER_UBUNTU_DEPLOYMENT_CHECKLIST.md`，仅作历史参考。
 
-> 实施状态说明：服务端、教师端和教室端业务代码已实现，阶段 5 已完成本机集成、MySQL 迁移和备份恢复演练；Ubuntu/Nginx/systemd 生产部署尚未执行。本文部署条目仍是目标要求，不代表已经上线。
+> 实施状态：服务端、管理 WebUI、Windows 教师端/教室端和 Android 教师端已实现；试点环境使用 Docker + OpenResty 部署，HTTPS/WSS、备份恢复和迁移演练已执行。生产级监控、异地备份和高可用尚未完成。
 
 ## 试点服务器
 - Ubuntu
@@ -36,7 +37,7 @@
 | 服务端权限校验 | 已实现班级范围、角色和草稿访问校验 |
 | 关键操作审计 | 已实现登录、通知、设备、账号等审计查询 |
 | 二次确认 | 尚未实现；具体场景待确认 |
-| HTTPS/WSS | 部署时由 Nginx 提供，尚未部署 |
+| HTTPS/WSS | 试点由 OpenResty 提供；当前为自签名 IP 证书，受信任证书待域名备案 |
 | 独立 MFA | V1 暂不启用 |
 | CSRF | WebUI Cookie 会话已实现 double-submit CSRF；SameSite/Origin 最终策略 PENDING（P04） |
 
