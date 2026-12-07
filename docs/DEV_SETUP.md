@@ -207,7 +207,7 @@ npm run dev
 npm run build
 ```
 
-当前登录页只展示真实服务端健康状态；登录、账号和权限在阶段 2 接入，不提供模拟成功。
+管理端已接入真实登录、教师账号、班级（可新建）、班主任、设备、通知和审计页面；所有写操作需系统管理员权限并通过服务端 CSRF 校验。
 
 ## 4. 教师端与教室端
 
@@ -426,9 +426,9 @@ $env:ANDROID_HOME = "C:\path\to\android-sdk"
 - 会话 token 使用 Android Keystore AES-GCM 加密存储；不使用普通 SharedPreferences 明文。
 - APK：`android-teacher/app/build/outputs/apk/debug/app-debug.apk`。
 
-阶段 1 已实现登录、强制改密、会话恢复、注销、角色/范围读取和班级展示。通知、发布、确认/转告、二维码和实时同步在后续阶段接入。
+Android 教师端已实现登录、强制改密、会话恢复、注销、角色/范围读取、班级展示、教室在线状态、班主任扫码/粘贴配对内容绑定教室设备，以及通知创建和立即发布。确认/转告、附件、教师设备授权和 WebSocket 实时同步仍待后续阶段。
 
-设备验证限制：当前开发机 Android SDK/AVD 已安装，但固件虚拟化未启用（`Virtualization Enabled In Firmware: No`），模拟器无法启动；也没有连接真实 Android 设备。因此 APK 编译、JVM 单元测试和真实 API 会话层集成测试已完成，但 UI 登录闭环尚未在设备/模拟器上验收。启用 VT-x/AMD-V 或连接设备后按 `android-teacher/README.md` 的手工清单验证。
+设备验证限制：当前开发机 Android SDK/AVD 已安装，但固件虚拟化未启用（`Virtualization Enabled In Firmware: No`），模拟器无法启动；也没有连接真实 Android 设备。因此 APK 编译、JVM 单元测试和真实 API 集成测试已完成，但 UI、摄像头扫码和通知发送闭环尚未在设备/模拟器上验收。启用 VT-x/AMD-V 或连接设备后按 `android-teacher/README.md` 的手工清单验证。
 
 ## 6. 当前阶段边界
 
@@ -436,8 +436,8 @@ $env:ANDROID_HOME = "C:\path\to\android-sdk"
 - 阶段 3 教室端 Web 部分已实现真实配对、凭证、缓存、同步、实时事件、心跳、送达/展示上报和图片查看器；Tauri 壳已编译。
 - 阶段 4 教师端已实现登录、强制改密、会话、通知生命周期、附件、确认/转告、状态读取、首次设备绑定、教师设备授权、模板、托盘和 Windows 系统通知。
 - 阶段 5 已完成 SQLite/MySQL 全量测试（各 38 passed）、MySQL 迁移 up/down/up、数据库+附件备份恢复演练和可重复 Playwright 主链路测试；详见 `docs/PHASE5_TEST_REPORT.md`。
-- 管理 WebUI 登录/管理页面仍未接入；不得把当前静态骨架当作已完成功能。
-- Android 教师端已建立 Kotlin + Compose 工程并完成阶段 1 登录/安全会话；通知等业务尚未接入，设备 UI 验收受固件虚拟化限制。
+- 管理 WebUI 已实现登录、教师、班级（含新建）、设备、通知和审计管理；系统管理员 WebUI 会话 TTL（P03）仍是试点临时值。
+- Android 教师端已实现登录/安全会话、教室在线状态、扫码绑定教室设备和通知发送；通知详情/附件/确认转告和实时同步尚未接入，设备 UI 验收受固件虚拟化限制。
 - 通知状态读取接口 `GET /api/v1/notifications/{id}/status` 已加入契约并通过测试；契约版本更新为 0.4.0-phase4。
 - 摄像头扫码、Windows 系统通知、真实教室硬件/校园网络和 HTTPS/WSS 生产部署仍需目标环境验收；浏览器开发模式不能代表生产安全存储。
 - 运行时 WebSocket 依赖 `websockets`，已加入 `server/pyproject.toml` 和 `requirements.lock`。

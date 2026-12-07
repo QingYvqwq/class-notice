@@ -1,6 +1,6 @@
 # 班级信息传递平台（Class Notice）
 
-V1 单班级试点项目。当前包含 Python/FastAPI 服务端、Windows 教师端与教室端、管理 WebUI，以及完成阶段 1（登录与安全会话）的 Android 教师端。试点服务端已部署在 `https://113.207.105.205:51443`（自签名 IP 证书）。
+V1 单班级试点项目。当前包含 Python/FastAPI 服务端、Windows 教师端与教室端、管理 WebUI，以及支持登录、教室在线状态、扫码绑定教室设备和通知发送的 Android 教师端。试点服务端已部署在 `https://113.207.105.205:51443`（自签名 IP 证书）。
 
 ## 开始前
 1. 阅读 `docs/PRD.md`。
@@ -13,7 +13,7 @@ V1 单班级试点项目。当前包含 Python/FastAPI 服务端、Windows 教�
 - `server/`：后端（由开发阶段创建）
 - `teacher-desktop/`：Windows 教师端
 - `classroom-desktop/`：Windows 教室端
-- `android-teacher/`：Android 教师端（Kotlin + Jetpack Compose，阶段 1）
+- `android-teacher/`：Android 教师端（登录、教室在线、扫码绑定、通知发送）
 - `admin-web/`：管理 WebUI（教师、班级、设备、通知、审计）
 - `deploy/`：Docker、TLS、OpenResty、备份与试点部署脚本
 - `release/`：试点安装包与 APK（含 SHA-256 校验值）
@@ -41,8 +41,8 @@ V1 单班级试点项目。当前包含 Python/FastAPI 服务端、Windows 教�
 
 - 服务端：`https://113.207.105.205:51443`，WebSocket：`wss://113.207.105.205:51443/ws/v1`
 - 管理 WebUI：`https://113.207.105.205:51443/`
-- 安装包目录：`release/2026-12-06/`（Windows NSIS 安装包、Android APK、公共证书、`SHA256SUMS.txt`）
-- Windows 与 Android 客户端已内置并固定试点自签名证书；admin-web 使用浏览器访问，仍会提示证书警告，需要手工信任 `release/2026-12-06/class-notice-ip.pem`。
+- 安装包目录：`release/pilot/`（Windows NSIS 安装包、Android APK、公共证书、`SHA256SUMS.txt`）
+- Windows 与 Android 客户端已内置并固定试点自签名证书；admin-web 使用浏览器访问，仍会提示证书警告，需要手工信任 `release/pilot/class-notice-ip.pem`。
 - 部署状态与限制：`docs/deployment/PILOT_DEPLOYMENT_STATUS.md`
 
 ## 重要约定
